@@ -32,9 +32,9 @@ New modules/plugins can be easily added (see how to contribute in CONTRIBUTING.m
 
 ## Contributors
 - HACC file format plugin: Michael Buehlmann
-- SWIFT file format plugin: Matthieu Schaller
+- SWIFT file format plugin: Matthieu Schaller, Will Roper
 - primordial non-Gaussianity support: Thomas Montandon, Adrian Gutierrez Adame
-- PANPHASIA2 module: Adrian Jenkins
+- PANPHASIA2 module: Adrian Jenkins, Owen Jessop
 
 ## Contributing and Licensing
 
@@ -54,6 +54,8 @@ If you use MUSIC2-monofonIC in your scientific work, you are required to acknowl
 - For baryon+CDM sims, or PPT numerics related aspects: Hahn et al. 2020 [arXiv:2008.09124](https://arxiv.org/abs/2008.09124)
 
 You can find the respective BibTeX entries in the enclosed CITATION.bib file.
+
+The literature that the methods implemented in the code build on is listed in [REFERENCES.md](REFERENCES.md).
 
 ## Acknowledgments
 
