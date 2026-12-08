@@ -14,6 +14,10 @@
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.
+- **Change:** switches (e.g. `DoFixing`) accept yes/no, true/false, on/off or 1/0 in any case;
+  other values are an error instead of silently giving the default.
+- **Change:** `#`, `;` and `%` start a comment only at the start of a line or after white space
+  (`filename = ics#1.hdf5` is kept); indented `[section]` lines are recognised.
 
 ## v1.2b (4 December 2026)
 
