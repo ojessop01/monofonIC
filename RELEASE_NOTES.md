@@ -35,6 +35,9 @@
   (`*_input_powerspec_sampled_SPT_{dm,baryon}.txt`, `..._evolved_semiclassical_{dm,baryon}.txt`);
   the SPT one is now named like the other outputs (it went to the working directory) and the baryon
   file no longer overwrites the dark matter one.
+- **Fix:** the densities of the testing mode `potentials_and_densities` (`delta`, `delta2`, `delta3`)
+  and the plane-wave `delta_amplitude` now use delta = -nabla^2 phi as the ICs; they had the opposite
+  sign. Reference of `test_lpt_terms` updated (only these three datasets change sign).
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.
