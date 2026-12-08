@@ -13,6 +13,8 @@
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.
 - **Fix:** `CLASS` stopped with an input error when `m_nu1 = 0` and `m_nu2` or `m_nu3` is set.
+- **Change:** warning when a given `Omega_L` is replaced by 1 - Omega_m - Omega_r (flatness).
+- **Fix:** overriding parameters of a `ParameterSet` no longer modifies the stored set.
 
 ## v1.2b (4 December 2026)
 

@@ -184,6 +184,9 @@ namespace cosmology
                 }else{
                     music::ilog << "Loading cosmological parameter set \'" << colors::CONFIG_VALUE << it->first << colors::RESET << "\'..." << std::endl;
                 }
+                // work on a copy, so that the pre-defined set itself is not changed
+                auto pset = it->second;
+
                 // The order doesn't matter, so keep it in the order of the example.conf
                 std::array<std::string, 18> config_keys = {
                     "Omega_m", "Omega_b", "Omega_L", "H0", "nspec", "n_s", "sigma_8", "A_s", "sigma_8", "Tcmb", "YHe",
@@ -204,16 +207,16 @@ namespace cosmology
                             cf.contains_key("cosmology/m_nu1") ||
                             cf.contains_key("cosmology/m_nu2") ||
                             cf.contains_key("cosmology/m_nu3")) {
-                            int N_nu_massive = int(it->second["m_nu1"] > 1e-9) + int(it->second["m_nu2"] > 1e-9) + int(
-                                                   it->second["m_nu3"] > 1e-9);
+                            int N_nu_massive = int(pset["m_nu1"] > 1e-9) + int(pset["m_nu2"] > 1e-9) + int(
+                                                   pset["m_nu3"] > 1e-9);
 
                             const double N_ur = 3.046 - N_nu_massive;
                             music::ilog << "Setting N_ur=" << N_ur << std::endl;
-                            it->second["N_ur"] = N_ur;
+                            pset["N_ur"] = N_ur;
                         }
                     }
                     if (cf.contains_key("cosmology/" + config_key)) {
-                        const auto original_parameter = it->second[parameter_key];
+                        const auto original_parameter = pset[parameter_key];
                         auto replaced_parameter = cf.get_value_basic<double>("cosmology", config_key);
                         if (parameter_key == "h") {
                             replaced_parameter /= 100.0;
@@ -221,9 +224,9 @@ namespace cosmology
                         music::ilog << "Overriding parameter "<< std::setw(9) << std::left << parameter_key
                                 << ": " << original_parameter
                                 << " -> " << replaced_parameter << std::endl;
-                        it->second[parameter_key] = replaced_parameter;
+                        pset[parameter_key] = replaced_parameter;
                         if (config_key == "sigma_8") {
-                            it->second["A_s"] = -1.0;
+                            pset["A_s"] = -1.0;
                             music::ilog << "setting A_s=-1.0 as sigma_8 is set" << parameter_key << std::endl;
                             // If sigma_8 and A_s is set, sigma_8 wins
                         }
@@ -232,7 +235,7 @@ namespace cosmology
 
 
                 // copy pre-defined set in
-                for( auto entry : it->second ){
+                for( auto entry : pset ){
                     pmap_[entry.first] = entry.second;
                 }
             }
@@ -273,6 +276,13 @@ namespace cosmology
             pmap_["Omega_DE"] += 1.0 - this->get("Omega_m") - this->get("Omega_DE") - this->get("Omega_r");
             // Omega_DE += 1.0 - Omega_m - Omega_DE - Omega_r;
             pmap_["Omega_k"] = 0.0;
+            if (cf.contains_key("cosmology/Omega_L") &&
+                std::abs(cf.get_value<double>("cosmology", "Omega_L") - this->get("Omega_DE")) > 1e-6)
+            {
+                music::wlog << "cosmology/Omega_L = " << cf.get_value<double>("cosmology", "Omega_L")
+                            << " is replaced by 1 - Omega_m - Omega_r = " << this->get("Omega_DE")
+                            << " (flat universe)." << std::endl;
+            }
 #else
             // allow for curvature
             Omega_k = 1.0 - Omega_m - Omega_DE - Omega_r;
