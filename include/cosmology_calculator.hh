@@ -158,11 +158,12 @@ private:
     /// @param tab_dotFb (out) table of third order growth rates Fb'(a)
     /// @param tab_Fc (out) table of third order growth factors Fc(a)
     /// @param tab_dotFc (out) table of third order growth rates Fc'(a)
+    /// @param fname file the tables are written to, for debugging
     void compute_growth(std::vector<double> &tab_a, std::vector<double> &tab_D, std::vector<double> &tab_dotD, std::vector<double> &tab_f,
                         std::vector<double> &tab_E, std::vector<double> &tab_dotE,
                         std::vector<double> &tab_Fa, std::vector<double> &tab_dotFa,
                         std::vector<double> &tab_Fb, std::vector<double> &tab_dotFb,
-                        std::vector<double> &tab_Fc, std::vector<double> &tab_dotFc)
+                        std::vector<double> &tab_Fc, std::vector<double> &tab_dotFc, const std::string &fname)
     {
         // using v_t = vec_t<10, double>;
         double Omega_m = cosmo_param_["Omega_m"];
@@ -275,13 +276,13 @@ private:
         {
             // output growth factors to file for debugging
             std::ofstream output_file;
-            output_file.open("GrowthFactors.txt");
+            output_file.open(fname);
             output_file << "#"
                         << "a"
                         << " "
                         << "D"
                         << " "
-                        << "f"
+                        << "dotD"
                         << " "
                         << "E"
                         << " "
@@ -327,7 +328,8 @@ public:
     {
         // pre-compute growth factors and store for interpolation
         std::vector<double> tab_a, tab_D, tab_dotD, tab_f, tab_E, tab_dotE, tab_Fa, tab_dotFa, tab_Fb, tab_dotFb, tab_Fc, tab_dotFc;   // toma
-        this->compute_growth(tab_a, tab_D, tab_dotD, tab_f, tab_E, tab_dotE, tab_Fa, tab_dotFa, tab_Fb, tab_dotFb, tab_Fc, tab_dotFc); // toma
+        this->compute_growth(tab_a, tab_D, tab_dotD, tab_f, tab_E, tab_dotE, tab_Fa, tab_dotFa, tab_Fb, tab_dotFb, tab_Fc, tab_dotFc,
+                             cf.get_path_relative_to_config("GrowthFactors.txt")); // toma
         D_of_a_.set_data(tab_a, tab_D);
         dotD_of_a_.set_data(tab_a, tab_dotD);
         f_of_a_.set_data(tab_a, tab_f);
@@ -414,13 +416,6 @@ public:
                 << std::setw(20) << ("P_dtot(k,a=ap)")
                 << std::setw(20) << ("P_dcdm(k,a=ap)")
                 << std::setw(20) << ("P_dbar(k,a=ap)")
-                << std::setw(20) << ("P_tcdm(k,a=ap)")
-                << std::setw(20) << ("P_tbar(k,a=ap)")
-                << std::setw(20) << ("P_dtot(k,a=1)")
-                << std::setw(20) << ("P_dcdm(k,a=1)")
-                << std::setw(20) << ("P_dbar(k,a=1)")
-                << std::setw(20) << ("P_tcdm(k,a=1)")
-                << std::setw(20) << ("P_tbar(k,a=1)")
                 << std::endl;
             for (double k = kmin; k < transfer_function_->get_kmax(); k *= 1.01)
             {
@@ -479,24 +474,25 @@ public:
             double fb = cosmo_param_["f_b"], fc = cosmo_param_["f_c"];
             for (double k = kmin; k < transfer_function_->get_kmax(); k *= 1.01)
             {
-                const double dm  = this->get_amplitude(k, delta_matter) * Dplus_start_ / Dplus_target_;
-                const double dbc = this->get_amplitude(k, delta_bc);
+                // as used for the ICs: get_amplitude is at z = 0, the bc amplitudes are at zstart
+                const double dm  = this->get_amplitude(k, delta_matter) * Dplus_start_;
+                const double dbc = this->get_amplitude_delta_bc(k, true);
                 const double db  = dm + fc * dbc;
                 const double dc  = dm - fb * dbc;
-                const double tm  = this->get_amplitude(k, delta_matter) * Dplus_start_ / Dplus_target_;
-                const double tbc = this->get_amplitude(k, theta_bc);
-                const double tb  = dm + fc * dbc;
-                const double tc  = dm - fb * dbc;
+                const double tm  = this->get_amplitude(k, theta_matter) * Dplus_start_;
+                const double tbc = this->get_amplitude_theta_bc(k, true);
+                const double tb  = tm + fc * tbc;
+                const double tc  = tm - fb * tbc;
                 
                 ofs << std::setw(20) << std::setprecision(10) << k
                     << std::setw(20) << std::setprecision(10) << dc
                     << std::setw(20) << std::setprecision(10) << db
                     << std::setw(20) << std::setprecision(10) << dm
-                    << std::setw(20) << std::setprecision(10) << dbc + 2 * tbc * (std::sqrt( Dplus_target_ / Dplus_start_ ) - 1.0)
-                    << std::setw(20) << std::setprecision(10) << tc / std::pow( Dplus_start_ / Dplus_target_, 0.5 )
-                    << std::setw(20) << std::setprecision(10) << tb / std::pow( Dplus_start_ / Dplus_target_, 0.5 )
-                    << std::setw(20) << std::setprecision(10) << tm / std::pow( Dplus_start_ / Dplus_target_, 0.5 )
-                    << std::setw(20) << std::setprecision(10) << tbc / std::pow( Dplus_start_ / Dplus_target_, 0.5 )
+                    << std::setw(20) << std::setprecision(10) << dbc
+                    << std::setw(20) << std::setprecision(10) << tc
+                    << std::setw(20) << std::setprecision(10) << tb
+                    << std::setw(20) << std::setprecision(10) << tm
+                    << std::setw(20) << std::setprecision(10) << tbc
                     << std::endl;
             }
             if (ofs.fail()) {

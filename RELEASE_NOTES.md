@@ -21,6 +21,10 @@
   are treated by the growth factors, `eisenstein` and `CAMB_file`.
 - **Fix:** `ZeroRadiation = true`: initial slopes of the third-order growth factors; these change by
   about 1e-8 at z = 99 (particle data of a 3LPT run unchanged).
+- **Fix:** `input_transfer.txt` and SWIFT `ICs_parameters/InputTransferFunctions` show the amplitudes
+  used for the ICs (delta was divided by D+(ztarget) twice, the theta columns held delta).
+- **Fix:** column header of `input_powerspec.txt`; `GrowthFactors.txt` labels its third column dotD
+  (not f) and is written as `<config>_GrowthFactors.txt` like the other tables.
 
 ## v1.2b (4 December 2026)
 
