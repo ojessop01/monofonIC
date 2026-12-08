@@ -153,10 +153,10 @@ public:
     HDFWriteGroupAttribute(this_fname_, "ICs_parameters", "Grid Resolution", L);
 
     if (tf == "CLASS") {
-      double ztarget = cf_.get_value<double>("cosmology", "ztarget");
+      double ztarget = cf_.get_value_safe<double>("cosmology", "ztarget", 0.0);
       HDFWriteGroupAttribute(this_fname_, "ICs_parameters", "Target Redshift", ztarget);
     }
-    if (rng == "PANPHASIA") {
+    if (rng == "PANPHASIA" && cf_.contains_key("random/descriptor")) {
       std::string desc = cf_.get_value<std::string>("random", "descriptor");
       HDFWriteGroupAttribute(this_fname_, "ICs_parameters", "Descriptor", desc);
     }

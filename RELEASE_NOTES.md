@@ -16,6 +16,10 @@
   (`ics` became `ics.ics`, `out/ics` was not written); `.hdf5` is appended as for pkdgrav3.
 - **Fix:** grafic2: `ramses.nml` says `hydro=.true.` with `DoBaryons = yes` (it read MUSIC 1's
   `[setup] baryons`); files of an earlier run are removed and write errors stop the run.
+- **Fix:** SWIFT and Gadget-HDF5 metadata no longer require `cosmology/ztarget` (CLASS) or
+  `random/descriptor`; with SWIFT a missing key stopped the run after the particle data were written.
+- **Change:** SWIFT `ICs_parameters/Cosmology` omits the unset placeholders `dplus`, `vfact` and
+  `sigma_8 = -1` (or `A_s = -1`); the sigma_8 of the ICs is in `ICs_parameters/Derived`.
 
 ## v1.2b (4 December 2026)
 

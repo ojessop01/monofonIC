@@ -1291,15 +1291,15 @@ protected:
                            "Baryons Relative Velocity", do_baryonsVrel);
     HDFWriteGroupAttribute(fname_, "ICs_parameters", "Grid Resolution", L);
 
-    // Only CLASS back-scales from a target redshift
+    // Only CLASS back-scales from a target redshift (default 0, as in CLASS)
     if (tf == "CLASS") {
-      double ztarget = cf_.get_value<double>("cosmology", "ztarget");
+      double ztarget = cf_.get_value_safe<double>("cosmology", "ztarget", 0.0);
       HDFWriteGroupAttribute(fname_, "ICs_parameters", "Target Redshift",
                              ztarget);
     }
 
     // PANPHASIA's phases are set by its descriptor
-    if (rng == "PANPHASIA") {
+    if (rng == "PANPHASIA" && cf_.contains_key("random/descriptor")) {
       std::string desc = cf_.get_value<std::string>("random", "descriptor");
       HDFWriteGroupAttribute(fname_, "ICs_parameters", "Descriptor", desc);
     }
@@ -1333,9 +1333,16 @@ protected:
     }
 
     // The cosmological parameters actually used, including defaults and
-    // derived values
+    // derived values. dplus and vfact are placeholders that are never
+    // computed, and a negative A_s or sigma_8 only means that the other one
+    // sets the normalisation (the resulting sigma_8 is in Derived)
     HDFCreateGroup(fname_, "ICs_parameters/Cosmology");
     for (const auto &param : pcc_->cosmo_param_.get_all()) {
+      if (param.first == "dplus" || param.first == "vfact" ||
+          ((param.first == "A_s" || param.first == "sigma_8") &&
+           param.second < 0.0)) {
+        continue;
+      }
       HDFWriteGroupAttribute(fname_, "ICs_parameters/Cosmology", param.first,
                              param.second);
     }
