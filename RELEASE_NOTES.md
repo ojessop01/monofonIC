@@ -40,6 +40,8 @@
   `random/descriptor`; with SWIFT a missing key stopped the run after the particle data were written.
 - **Change:** SWIFT `ICs_parameters/Cosmology` omits the unset placeholders `dplus`, `vfact` and
   `sigma_8 = -1` (or `A_s = -1`); the sigma_8 of the ICs is in `ICs_parameters/Derived`.
+- **Fix:** non-finite particle positions stop the run (SWIFT wrote them as 0). pkdgrav3 single
+  precision wrote positions just below 0 as +0.5 instead of -0.5; GenericIO could write x = L.
 
 ## v1.2b (4 December 2026)
 
