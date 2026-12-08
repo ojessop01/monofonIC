@@ -799,6 +799,9 @@ int run( config_file& the_config )
             C_species = 0.0;
         }
 
+        // species name in diagnostic output file names
+        const std::string species_tag = (this_species == cosmo_species::baryon)? "baryon" : "dm";
+
         // main loop block
         {
             std::unique_ptr<particle::lattice_generator<Grid_FFT<real_t>>> particle_lattice_generator_ptr;
@@ -953,7 +956,7 @@ int run( config_file& the_config )
                 }, psi);
 
                 the_output_plugin->write_grid_data( rho, this_species, fluid_component::density );
-                rho.Write_PowerSpectrum(the_config.get_path_relative_to_config("input_powerspec_sampled_evolved_semiclassical.txt"));
+                rho.Write_PowerSpectrum(the_config.get_path_relative_to_config("input_powerspec_sampled_evolved_semiclassical_" + species_tag + ".txt"));
                 rho.FourierTransformBackward();
                 
                 //======================================================================
@@ -1167,7 +1170,7 @@ int run( config_file& the_config )
                     tmp.assign_function_of_grids_kdep( []( auto kvec, auto pphi ){
                         return kvec.norm_squared() *  pphi;
                     }, phi);
-                    tmp.Write_PowerSpectrum("input_powerspec_sampled_SPT.txt");
+                    tmp.Write_PowerSpectrum(the_config.get_path_relative_to_config("input_powerspec_sampled_SPT_" + species_tag + ".txt"));
                     tmp.FourierTransformBackward();
                     the_output_plugin->write_grid_data( tmp, this_species, fluid_component::density );
                 }
