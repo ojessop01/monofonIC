@@ -554,7 +554,8 @@ public:
         sum1 /= count;
         sum2 /= count;
 
-        return real_t(std::sqrt(sum2 - sum1 * sum1));
+        // round-off can make the variance of a constant field slightly negative
+        return real_t(std::sqrt(std::max(0.0, sum2 - sum1 * sum1)));
     }
 
     real_t mean(void) const
