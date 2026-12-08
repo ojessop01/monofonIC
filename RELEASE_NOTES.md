@@ -26,6 +26,8 @@
   else all hardware threads (with a warning when several MPI tasks share a node).
 - **Fix:** errors during IC generation exit with code 1 (MPI_Abort with MPI) instead of crashing;
   running without a config file exits with code 1; only MPI rank 0 writes the log file.
+- **Fix:** long log messages via `Print` no longer overflow a buffer; the memory report uses
+  `MemAvailable` (used memory was the committed memory, and the available memory could underflow).
 
 ## v1.2b (4 December 2026)
 
