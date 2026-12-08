@@ -176,6 +176,9 @@ public:
       }else{
         HDFWriteGroupAttribute(this_fname_, "Header", "NumPart_ThisFile", from_6array<size_t>(header_.npart64));
         HDFWriteGroupAttribute(this_fname_, "Header", "NumPart_Total", from_6array<size_t>(header_.npartTotal64));
+        // NumPart_Total holds the full count, so the high word is zero (AREPO, Gadget-3 and SWIFT
+        // require it; SWIFT adds it shifted by 32 bits to NumPart_Total)
+        HDFWriteGroupAttribute(this_fname_, "Header", "NumPart_Total_HighWord", std::vector<unsigned>(6, 0));
       }
       HDFWriteGroupAttribute(this_fname_, "Header", "MassTable", from_6array<double>(header_.mass));
       HDFWriteGroupAttribute(this_fname_, "Header", "Time", from_value<double>(header_.time));
@@ -191,6 +194,7 @@ public:
       HDFWriteGroupAttribute(this_fname_, "Header", "Flag_StellarAge", from_value<int>(header_.flag_stellarage));
       HDFWriteGroupAttribute(this_fname_, "Header", "Flag_Metals", from_value<int>(header_.flag_metals));
       HDFWriteGroupAttribute(this_fname_, "Header", "Flag_Entropy_ICs", from_value<int>(header_.flag_entropy_instead_u));
+      HDFWriteGroupAttribute(this_fname_, "Header", "Flag_DoublePrecision", from_value<int>(header_.flag_doubleprecision));
       } catch (const std::exception &e) {
         output_fatal_error(e.what());
       }
