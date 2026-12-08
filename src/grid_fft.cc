@@ -668,6 +668,16 @@ void Grid_FFT<data_t, bdistributed>::Read_from_HDF5(const std::string Filename, 
     }
 }
 
+//! stop with an error if an HDF5 call returned an invalid identifier
+static void check_hdf5_id(hid_t id, const std::string &what, const std::string &fname)
+{
+    if (id < 0)
+    {
+        music::elog << "Could not " << what << " \'" << fname << "\'." << std::endl;
+        throw std::runtime_error("could not " + what + " \'" + fname + "\'");
+    }
+}
+
 template <typename data_t, bool bdistributed>
 void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::string datasetname) const
 {
@@ -685,6 +695,7 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
             create_hdf5(fname);
 
         file_id = H5Fopen(fname.c_str(), H5F_ACC_RDWR, plist_id);
+        check_hdf5_id(file_id, "open HDF5 file", fname);
 
         for (int i = 0; i < 3; ++i)
             count[i] = size(i);
@@ -706,6 +717,7 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
         dset_id = H5Dcreate2(file_id, datasetname.c_str(), dtype_id, filespace,
                              H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
         H5Sclose(filespace);
+        check_hdf5_id(dset_id, "create dataset \'" + datasetname + "\' in HDF5 file", fname);
 
         hsize_t slice_sz = size(1) * size(2);
 
@@ -759,6 +771,7 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
             dset_id = H5Dcreate2(file_id, datasetname.c_str(), dtype_id, filespace,
                                  H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
             H5Sclose(filespace);
+            check_hdf5_id(dset_id, "create dataset \'" + datasetname + "\' in HDF5 file", fname);
 
             count[0] = 1;
 
@@ -788,10 +801,9 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
             }
 
             H5Dclose(dset_id);
-
-            delete[] buf;
         }
 
+        delete[] buf;
         H5Fclose(file_id);
         return;
     }
@@ -866,6 +878,7 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
         // file_id = H5Fcreate( fname.c_str(), H5F_ACC_RDWR, H5P_DEFAULT,
         // H5P_DEFAULT );
         file_id = H5Fopen(fname.c_str(), H5F_ACC_RDWR, plist_id);
+        check_hdf5_id(file_id, "open HDF5 file", fname);
 
         for (int i = 0; i < 3; ++i)
             count[i] = size(i);
@@ -905,6 +918,7 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
                          H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
     H5Sclose(filespace);
 #endif
+        check_hdf5_id(dset_id, "create or open dataset \'" + datasetname + "\' in HDF5 file", fname);
 
         hsize_t slice_sz = size(1) * size(2);
 
@@ -992,6 +1006,7 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
                              H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
         H5Sclose(filespace);
 #endif
+            check_hdf5_id(dset_id, "create or open dataset \'" + datasetname + "\' in HDF5 file", fname);
 
 #if defined(USE_MPI) && defined(USE_MPI_IO)
             // H5Pclose( plist_id );
@@ -1037,10 +1052,9 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
 #endif
 
             H5Dclose(dset_id);
-
-            delete[] buf;
         }
 
+        delete[] buf;
         H5Fclose(file_id);
 
 #if defined(USE_MPI) && !defined(USE_MPI_IO)
