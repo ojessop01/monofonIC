@@ -1204,9 +1204,11 @@ void Grid_FFT<data_t, bdistributed>::Compute_PowerSpectrum(std::vector<double> &
     {
         if (bin_count[i] > 0)
         {
+            // mean and standard error of the mean of |delta_k|^2, then scaled to P(k)
+            const double mean = bin_P[i] / bin_count[i];
             bin_k[i] /= bin_count[i];
-            bin_P[i] = bin_P[i] / bin_count[i] * volfac * fftfac;
-            bin_eP[i] = std::sqrt(bin_eP[i] / bin_count[i] - bin_P[i] * bin_P[i]) / std::sqrt(bin_count[i]) * volfac * fftfac;
+            bin_P[i] = mean * volfac * fftfac;
+            bin_eP[i] = std::sqrt(std::max(0.0, bin_eP[i] / bin_count[i] - mean * mean)) / std::sqrt(bin_count[i]) * volfac * fftfac;
         }
     }
 }
