@@ -29,6 +29,8 @@
   precision wrote positions just below 0 as +0.5 instead of -0.5; GenericIO could write x = L.
 - **Fix:** Gadget-HDF5 header: `Flag_DoublePrecision` is written, and with `Gadget2Compatibility = no`
   also `NumPart_Total_HighWord` (zeros); the AREPO and SWIFT readers require them.
+- **Change:** generic output: the mass grids are named `DM_mass`/`BA_mass` (were `DM_`/`BA_`); the
+  header states the units (displacements in Boxsize, velocities in km/s per Boxsize in Mpc/h).
 
 ## v1.2b (4 December 2026)
 
