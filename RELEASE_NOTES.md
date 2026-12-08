@@ -14,6 +14,8 @@
   written as HDF5 attributes instead of being dropped.
 - **Fix:** Gadget-HDF5 output file names without an extension or with a dot in a directory name
   (`ics` became `ics.ics`, `out/ics` was not written); `.hdf5` is appended as for pkdgrav3.
+- **Fix:** grafic2: `ramses.nml` says `hydro=.true.` with `DoBaryons = yes` (it read MUSIC 1's
+  `[setup] baryons`); files of an earlier run are removed and write errors stop the run.
 
 ## v1.2b (4 December 2026)
 
