@@ -19,6 +19,8 @@
 - **Fix:** `CAMB_file` ignored the last row of a table without a final newline.
 - **Change:** warning when `ztarget` is set with `eisenstein`; log notes on how massive neutrinos
   are treated by the growth factors, `eisenstein` and `CAMB_file`.
+- **Fix:** `ZeroRadiation = true`: initial slopes of the third-order growth factors; these change by
+  about 1e-8 at z = 99 (particle data of a 3LPT run unchanged).
 
 ## v1.2b (4 December 2026)
 

@@ -204,10 +204,10 @@ private:
 
             // third order growth
             const double Fa0 = -1.0 / 3.0 * a0 * a0 * a0;
-            const double Faprime0 = -2.0 * std::pow(a0, 5.0 / 2.0);
+            const double Faprime0 = -std::pow(a0, 4) * H_a0;
 
             const double Fb0 = 10. / 21 * a0 * a0 * a0;
-            const double Fbprime0 = 60. / 21 * std::pow(a0, 5.0 / 2.0);
+            const double Fbprime0 = 30. / 21 * std::pow(a0, 4) * H_a0;
 
             const double Fc0 = -1.0 / 7.0 * a0 * a0 * a0;
 
