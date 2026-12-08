@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changes that alter the generated ICs
+
+- **Gadget-HDF5 and AREPO output**: positions are wrapped periodically into [0, BoxSize) as in the
+  SWIFT output (1448 of 98304 coordinates were outside in the 32³ test). No legacy option.
+
 ### Other changes
 
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
