@@ -10,9 +10,13 @@
   `norm != 1` and `fnl = gnl = 0`: phi(1) is multiplied by norm.
 - **`ParticleLoad` in upper or mixed case** (e.g. `FCC`): now gives the named lattice; it silently
   fell back to sc. No legacy option.
+- **Glass particle load with MPI**: particle IDs no longer depend on the number of MPI tasks; they
+  are now the same as in a serial run. Positions and masses are unchanged.
 
 ### Other changes
 
+- **Fix:** glass loads with MPI handle up to 2^31-1 particles per task (was about 7e8, beyond which
+  the exchange overflowed silently) and stop with an error above.
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.
