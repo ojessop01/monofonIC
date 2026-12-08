@@ -19,6 +19,7 @@
 
 #include <string>
 #include <cstring>
+#include <cstdlib>
 #include <map>
 
 #include <particle_container.hh>
@@ -28,6 +29,22 @@
 #include <cosmology_calculator.hh>
 
 enum class output_type {particles,field_lagrangian,field_eulerian};
+
+/*!
+ * @brief Log a fatal output error and stop all MPI tasks.
+ *
+ * For errors that only some tasks see, or that occur in a destructor (which must not throw):
+ * an exception there would leave the other tasks waiting in a collective call or terminate the run
+ * without a message.
+ */
+[[noreturn]] inline void output_fatal_error( const std::string &msg )
+{
+	music::elog << "Output failed: " << msg << std::endl;
+#if defined(USE_MPI)
+	MPI_Abort( MPI_COMM_WORLD, 1 );
+#endif
+	std::exit(1);
+}
 
 
 class output_plugin

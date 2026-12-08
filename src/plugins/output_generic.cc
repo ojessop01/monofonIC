@@ -42,7 +42,8 @@ public:
 
 		out_eulerian_   = cf_.get_value_safe<bool>("output", "generic_out_eulerian",false);
 
-		if( CONFIG::MPI_task_rank == 0 )
+		// only rank 0 writes the header: an error must stop all tasks
+		if( CONFIG::MPI_task_rank == 0 ) try
 		{
 			unlink(fname_.c_str());
 			HDFCreateFile( fname_ );
@@ -53,6 +54,8 @@ public:
 			HDFWriteGroupAttribute<double>( fname_, "Header", "Omega_m", omegam );
 			HDFWriteGroupAttribute<double>( fname_, "Header", "Omega_L", omegal );
 			
+		} catch (const std::exception &e) {
+			output_fatal_error(e.what());
 		}
 
 #if defined(USE_MPI)

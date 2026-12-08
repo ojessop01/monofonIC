@@ -27,6 +27,11 @@
   (not f) and is written as `<config>_GrowthFactors.txt` like the other tables.
 - **Fix:** example.conf: `transfer = CAMB_file`, `TransferComponent` defaults to `matter`; documents
   the unit of `k_p`, the flatness condition and the treatment of massive neutrinos.
+- **Fix:** HDF5 write errors (e.g. a missing output directory or a full disk) stop the run with an
+  error; Gadget-HDF5, AREPO and pkdgrav3 output reported success with exit code 0.
+- **Fix:** an error while writing the file header stops all MPI tasks with a message; AREPO and
+  GenericIO no longer write their header while an error is being handled. Empty strings are
+  written as HDF5 attributes instead of being dropped.
 
 ## v1.2b (4 December 2026)
 

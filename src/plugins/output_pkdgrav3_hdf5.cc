@@ -186,6 +186,7 @@ public:
     if (std::uncaught_exceptions())
       return;
 
+    try {
     HDFCreateGroup(this_fname_, "Header");
     HDFWriteGroupAttribute(this_fname_, "Header", "NumPart_ThisFile", from_6array<size_t>(header_.npart));
     HDFWriteGroupAttribute(this_fname_, "Header", "NumPart_Total", from_6array<size_t>(header_.npart_total));
@@ -238,6 +239,9 @@ public:
     HDFWriteGroupAttribute(this_fname_, "Units", "dComovingGmPerCcUnit", dComovingGmPerCcUnit_);
     HDFWriteGroupAttribute(this_fname_, "Units", "Unit mass in solar masses", dMsolUnit_);
     HDFWriteGroupAttribute(this_fname_, "Units", "Unit velocity in km/sec", dKmPerSecUnit_);
+    } catch (const std::exception &e) {
+      output_fatal_error(e.what());
+    }
 
     music::ilog << this->interface_name_ << " output plugin wrote to '" << this_fname_ << "'" << std::endl;
   }

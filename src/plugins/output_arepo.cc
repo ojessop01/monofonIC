@@ -150,6 +150,10 @@ public:
   // use destructor to write header post factum
   ~arepo_output_plugin()
   {
+    // skip the header during exception unwinding: a file without header is not mistaken for complete ICs
+    if (std::uncaught_exceptions())
+      return;
+    try {
     HDFCreateGroup(this_fname_, "Header");
     HDFWriteGroupAttribute(this_fname_, "Header", "NumPart_ThisFile", from_6array<unsigned>(header_.npart));
     HDFWriteGroupAttribute(this_fname_, "Header", "MassTable", from_6array<double>(header_.mass));
@@ -178,6 +182,9 @@ public:
     HDFWriteGroupAttribute(this_fname_, "Header", "suggested_gridboost", from_value<int>(gridboost_));
     HDFWriteGroupAttribute(this_fname_, "Header", "suggested_highressoft", from_value<double>(softening_));
     HDFWriteGroupAttribute(this_fname_, "Header", "suggested_gas_Tinit", from_value<double>(Tini_));
+    } catch (const std::exception &e) {
+      output_fatal_error(e.what());
+    }
 
     music::ilog << this->interface_name_ << " output plugin wrote to \'" << this_fname_ << "\'" << std::endl;
   }
