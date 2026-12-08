@@ -179,6 +179,7 @@ public:
   {
     if (!std::uncaught_exceptions())
     {
+      try {
       HDFCreateGroup(this_fname_, "Header");
       if( bgadget2_compatibility_ ){
         HDFWriteGroupAttribute(this_fname_, "Header", "NumPart_ThisFile", from_6array<unsigned>(header_.npart));
@@ -202,6 +203,9 @@ public:
       HDFWriteGroupAttribute(this_fname_, "Header", "Flag_StellarAge", from_value<int>(header_.flag_stellarage));
       HDFWriteGroupAttribute(this_fname_, "Header", "Flag_Metals", from_value<int>(header_.flag_metals));
       HDFWriteGroupAttribute(this_fname_, "Header", "Flag_Entropy_ICs", from_value<int>(header_.flag_entropy_instead_u));
+      } catch (const std::exception &e) {
+        output_fatal_error(e.what());
+      }
 
       music::ilog << "Wrote Gadget-HDF5 file(s) to " << this_fname_ << std::endl;
 

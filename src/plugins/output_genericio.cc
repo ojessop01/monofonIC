@@ -128,6 +128,10 @@ public:
     }
 
     ~genericio_output_plugin() override {
+        // the collective write must not run while an exception unwinds the stack
+        if (std::uncaught_exceptions())
+            return;
+        try {
         gio::GenericIO writer(MPI_COMM_WORLD, fname_, gio::GenericIO::FileIO::FileIOMPI);
         writer.setPhysOrigin(0., -1);
         writer.setPhysScale(lunit_, -1);
@@ -151,6 +155,9 @@ public:
             writer.addVariable("yhe", yhe);
         }
         writer.write();
+        } catch (const std::exception &e) {
+            output_fatal_error(e.what());
+        }
         MPI_Barrier(MPI_COMM_WORLD);
     }
 };

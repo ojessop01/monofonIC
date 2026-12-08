@@ -289,10 +289,12 @@ public:
     // the rest of the log (only rank 0 logs at info level)
     this->log_setup();
 
-    // Only rank 0 creates the file and writes the run metadata
+    // Only rank 0 creates the file and writes the run metadata, so an error
+    // must stop all ranks
     if (this_rank_ != 0) {
       return;
     }
+    try {
 
     // Create the output file, replacing any existing one
     HDFCreateFile(fname_);
@@ -318,6 +320,9 @@ public:
     HDFWriteGroupAttribute(fname_, "Code", "Code", std::string("SWIFT"));
 
     this->write_common_cell_metadata();
+    } catch (const std::exception &e) {
+      output_fatal_error(e.what());
+    }
   }
 
   /**
@@ -333,6 +338,7 @@ public:
   ~swift_output_plugin() {
     if (!std::uncaught_exceptions()) {
       if (this_rank_ == 0) {
+        try {
 
         // Record everything needed to reproduce these ICs; SWIFT copies this
         // group into every snapshot
@@ -383,6 +389,9 @@ public:
                "'InitialConditions:cleanup_velocity_factors' should hence "
                "*NOT* be set!"
             << std::endl;
+        } catch (const std::exception &e) {
+          output_fatal_error(e.what());
+        }
       }
     }
   }
