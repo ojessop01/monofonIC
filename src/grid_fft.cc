@@ -295,10 +295,11 @@ void Grid_FFT<data_t, bdistributed>::FourierInterpolateCopyTo( grid_fft_t &grid_
 #if !defined(USE_MPI)
 
     // determine effective Nyquist modes representable by both fields and their locations in array
+    // (signed, since grid_from.n_ - grid_to.n_/2 is negative when upsampling by more than 2x)
     size_t fny0_left  = std::min(grid_from.n_[0] / 2, grid_to.n_[0] / 2);
-    size_t fny0_right = std::max(grid_from.n_[0] - grid_to.n_[0] / 2, grid_from.n_[0] / 2);
+    size_t fny0_right = std::max<ptrdiff_t>(ptrdiff_t(grid_from.n_[0]) - ptrdiff_t(grid_to.n_[0] / 2), grid_from.n_[0] / 2);
     size_t fny1_left  = std::min(grid_from.n_[1] / 2, grid_to.n_[1] / 2);
-    size_t fny1_right = std::max(grid_from.n_[1] - grid_to.n_[1] / 2, grid_from.n_[1] / 2);
+    size_t fny1_right = std::max<ptrdiff_t>(ptrdiff_t(grid_from.n_[1]) - ptrdiff_t(grid_to.n_[1] / 2), grid_from.n_[1] / 2);
     size_t fny2_left  = std::min(grid_from.n_[2] / 2, grid_to.n_[2] / 2);
     // size_t fny2_right = std::max(grid_from.n_[2] - grid_to.n_[2] / 2, grid_from.n_[2] / 2);
 
@@ -370,19 +371,17 @@ void Grid_FFT<data_t, bdistributed>::FourierInterpolateCopyTo( grid_fft_t &grid_
         if( offsets_recv[i+1] < offsets_recv[i] + sizes_recv[i] ) offsets_recv[i+1] = offsets_recv[i] + sizes_recv[i];
     }
 
-    const MPI_Datatype datatype =
-        (typeid(data_t) == typeid(float)) ? MPI_C_FLOAT_COMPLEX 
-        : (typeid(data_t) == typeid(double)) ? MPI_C_DOUBLE_COMPLEX 
-        : (typeid(data_t) == typeid(long double)) ? MPI_C_LONG_DOUBLE_COMPLEX
-        : MPI_BYTE;
+    // Fourier space elements are ccomplex_t for both real and complex grids
+    const MPI_Datatype datatype = MPI::get_datatype<ccomplex_t>();
 
     const size_t slicesz = grid_from.size(1) * grid_from.size(3);
 
     // determine effective Nyquist modes representable by both fields and their locations in array
+    // (signed, since grid_from.n_ - grid_to.n_/2 is negative when upsampling by more than 2x)
     const size_t fny0_left  = std::min(grid_from.n_[1] / 2, grid_to.n_[1] / 2);
-    const size_t fny0_right = std::max(grid_from.n_[1] - grid_to.n_[1] / 2, grid_from.n_[1] / 2);
+    const size_t fny0_right = std::max<ptrdiff_t>(ptrdiff_t(grid_from.n_[1]) - ptrdiff_t(grid_to.n_[1] / 2), grid_from.n_[1] / 2);
     const size_t fny1_left  = std::min(grid_from.n_[0] / 2, grid_to.n_[0] / 2);
-    const size_t fny1_right = std::max(grid_from.n_[0] - grid_to.n_[0] / 2, grid_from.n_[0] / 2);
+    const size_t fny1_right = std::max<ptrdiff_t>(ptrdiff_t(grid_from.n_[0]) - ptrdiff_t(grid_to.n_[0] / 2), grid_from.n_[0] / 2);
     const size_t fny2_left  = std::min(grid_from.n_[2] / 2, grid_to.n_[2] / 2);
     // size_t fny2_right = std::max(grid_from.n_[2] - grid_to.n_[2] / 2, grid_from.n_[2] / 2);
 
