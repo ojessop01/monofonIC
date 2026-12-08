@@ -18,6 +18,10 @@
   (`filename = ics#1.hdf5` is kept); indented `[section]` lines are recognised.
 - **Change:** an unknown `ParticleLoad`, `LPTorder` other than 1, 2 or 3 (unset still means 3), an odd
   `GridRes` and an incomplete `LSS_aniso_l{x,y,z}` are errors; they were replaced or ignored.
+- **Change:** without `[execution] NumThreads` the number of threads is taken from `OMP_NUM_THREADS`,
+  else all hardware threads (with a warning when several MPI tasks share a node).
+- **Fix:** errors during IC generation exit with code 1 (MPI_Abort with MPI) instead of crashing;
+  running without a config file exits with code 1; only MPI rank 0 writes the log file.
 
 ## v1.2b (4 December 2026)
 
