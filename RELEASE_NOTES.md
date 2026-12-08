@@ -2,11 +2,17 @@
 
 ## Unreleased
 
+### Changes that alter the generated ICs
+
+- **`CLASS` with `sigma_8` and `k_p` other than 0.05**: CLASS now uses `k_p` as its pivot scale;
+  sigma_8 was off by (k_p/0.05)^((1-n_s)/2), e.g. 0.760 instead of 0.8 for `k_p = 0.002`.
+
 ### Other changes
 
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.
+- **Fix:** `CLASS` stopped with an input error when `m_nu1 = 0` and `m_nu2` or `m_nu3` is set.
 
 ## v1.2b (4 December 2026)
 
