@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changes that alter the generated ICs
+
+- **`ParticleLoad` in upper or mixed case** (e.g. `FCC`): now gives the named lattice; it silently
+  fell back to sc. No legacy option.
+
 ### Other changes
 
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
@@ -11,6 +16,8 @@
   other values are an error instead of silently giving the default.
 - **Change:** `#`, `;` and `%` start a comment only at the start of a line or after white space
   (`filename = ics#1.hdf5` is kept); indented `[section]` lines are recognised.
+- **Change:** an unknown `ParticleLoad`, `LPTorder` other than 1, 2 or 3 (unset still means 3), an odd
+  `GridRes` and an incomplete `LSS_aniso_l{x,y,z}` are errors; they were replaced or ignored.
 
 ## v1.2b (4 December 2026)
 
