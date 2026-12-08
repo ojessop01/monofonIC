@@ -17,6 +17,8 @@
 
 - **Fix:** glass loads with MPI handle up to 2^31-1 particles per task (was about 7e8, beyond which
   the exchange overflowed silently) and stop with an error above.
+- **Fix:** Fourier interpolation between grids of different size no longer deadlocks or reads out of
+  bounds when upsampling by more than 2x, and sends all data of complex grids under MPI.
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.
