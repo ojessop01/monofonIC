@@ -290,11 +290,11 @@ namespace particle
                 {
                     if (b64ids)
                     {
-                        particles_.set_id64(i, IDoffset + i + glass_ptr_->offset());
+                        particles_.set_id64(i, IDoffset + glass_ptr_->id(i));
                     }
                     else
                     {
-                        particles_.set_id32(i, IDoffset + i + glass_ptr_->offset());
+                        particles_.set_id32(i, IDoffset + glass_ptr_->id(i));
                     }
                 }
             }
