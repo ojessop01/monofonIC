@@ -12,6 +12,8 @@
 - **Fix:** an error while writing the file header stops all MPI tasks with a message; AREPO and
   GenericIO no longer write their header while an error is being handled. Empty strings are
   written as HDF5 attributes instead of being dropped.
+- **Fix:** Gadget-HDF5 output file names without an extension or with a dot in a directory name
+  (`ics` became `ics.ics`, `out/ics` was not written); `.hdf5` is appended as for pkdgrav3.
 
 ## v1.2b (4 December 2026)
 

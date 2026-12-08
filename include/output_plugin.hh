@@ -46,6 +46,23 @@ enum class output_type {particles,field_lagrangian,field_eulerian};
 	std::exit(1);
 }
 
+/*!
+ * @brief Name of the file written by this task when every MPI task writes its own file.
+ *
+ * Returns "<base>.<ext>" for one task and "<base>.<rank>.<ext>" for several, where <ext> is the
+ * extension of fname ("hdf5" if the file name has none; dots in directory names are ignored).
+ */
+inline std::string per_task_file_name( const std::string &fname, int rank, int ntasks )
+{
+	const std::string::size_type slash = fname.find_last_of('/');
+	const std::string::size_type dot = fname.find_last_of('.');
+	const bool has_ext = (dot != std::string::npos) && (slash == std::string::npos || dot > slash);
+	std::string name = has_ext ? fname.substr(0, dot) : fname;
+	if( ntasks > 1 )
+		name += "." + std::to_string(rank);
+	return name + "." + (has_ext ? fname.substr(dot + 1) : std::string("hdf5"));
+}
+
 
 class output_plugin
 {
