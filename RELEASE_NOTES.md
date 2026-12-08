@@ -6,6 +6,9 @@
 
 - **Glass particle load with MPI**: particle IDs no longer depend on the number of MPI tasks; they
   are now the same as in a serial run. Positions and masses are unchanged.
+- **Eulerian field output** (`generic` with `generic_out_eulerian`, `grafic2` baryons): hbar now uses
+  the largest potential difference of the whole grid; it missed the last slab of every MPI task and
+  depended on the task count. 16³ test: hbar 28.57 -> 30.93, fields change by 5–7% rms.
 
 ### Other changes
 
@@ -26,6 +29,8 @@
 - **Change:** a warning is printed when a constraint field is combined with `DoFixing` or
   `DoInversion`, which also act on the constrained modes; the constraint file format is documented
   in `example.conf`.
+- **Change:** Eulerian field output warns that it ignores 3LPT, `DoBaryonVrel` and the anisotropic
+  velocity factors of external tides.
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.

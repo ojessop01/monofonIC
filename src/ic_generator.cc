@@ -23,6 +23,7 @@
 
 #include <ic_analytical.hh>
 #include <ic_generator.hh>
+#include <grid_ghosts.hh>
 #include <particle_generator.hh>
 #include <particle_plt.hh>
 
@@ -859,6 +860,13 @@ int run( config_file& the_config )
                 //======================================================================
                 // use QPT to get density and velocity fields
                 //======================================================================
+                if( LPTorder > 2 )
+                    music::wlog << "Eulerian field output uses at most 2LPT, 3LPT terms are ignored." << std::endl;
+                if( bDoLinearBCcorr && this_species == cosmo_species::baryon )
+                    music::wlog << "Eulerian field output ignores the baryon relative velocity (DoBaryonVrel)." << std::endl;
+                if( bAddExternalTides )
+                    music::wlog << "Eulerian field output ignores the anisotropic velocity factors of the external tides." << std::endl;
+
                 Grid_FFT<ccomplex_t> psi({ngrid, ngrid, ngrid}, {boxlen, boxlen, boxlen});
                 Grid_FFT<real_t> rho({ngrid, ngrid, ngrid}, {boxlen, boxlen, boxlen});
 
@@ -884,16 +892,18 @@ int run( config_file& the_config )
 
                 real_t maxdphi = -1.0;
 
+                // phi with the first slab of the next task (or the periodic copy) as ghost
+                grid_with_ghosts<1, false, true, Grid_FFT<real_t>> gphi( phi );
+
                 #pragma omp parallel for reduction(max:maxdphi)
-                for( size_t i=0; i<phi.size(0)-1; ++i ){
-                    size_t ir = (i+1)%phi.size(0);
+                for( size_t i=0; i<phi.size(0); ++i ){
                     for( size_t j=0; j<phi.size(1); ++j ){
                         size_t jr = (j+1)%phi.size(1);    
                         for( size_t k=0; k<phi.size(2); ++k ){
                             size_t kr = (k+1)%phi.size(2);
                             auto phic = phi.relem(i,j,k);
 
-                            auto dphixr = std::fabs(phi.relem(ir,j,k) - phic);
+                            auto dphixr = std::fabs(gphi.relem(i+1,j,k) - phic);
                             auto dphiyr = std::fabs(phi.relem(i,jr,k) - phic);
                             auto dphizr = std::fabs(phi.relem(i,j,kr) - phic);
                             
