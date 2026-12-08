@@ -25,6 +25,8 @@
   testing outputs) was mis-scaled and mostly NaN.
 - **Fix:** grid HDF5 output (testing modes, plane-wave diagnostics) stops with an error when the
   file or dataset cannot be created, instead of printing HDF5 errors and continuing.
+- **Fix:** the particle mass diagnostic ("fractional RMS") of masked particle loads printed the
+  variance instead of the RMS; for uniform masses it printed NaN.
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.
