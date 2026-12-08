@@ -31,6 +31,10 @@
   in `example.conf`.
 - **Change:** Eulerian field output warns that it ignores 3LPT, `DoBaryonVrel` and the anisotropic
   velocity factors of external tides.
+- **Change:** the sampled power spectra of field outputs are written per species
+  (`*_input_powerspec_sampled_SPT_{dm,baryon}.txt`, `..._evolved_semiclassical_{dm,baryon}.txt`);
+  the SPT one is now named like the other outputs (it went to the working directory) and the baryon
+  file no longer overwrites the dark matter one.
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.
