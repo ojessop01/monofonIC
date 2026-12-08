@@ -6,6 +6,8 @@
 
 - **`CLASS` with `sigma_8` and `k_p` other than 0.05**: CLASS now uses `k_p` as its pivot scale;
   sigma_8 was off by (k_p/0.05)^((1-n_s)/2), e.g. 0.760 instead of 0.8 for `k_p = 0.002`.
+- **Gadget-HDF5 and AREPO output**: positions are wrapped periodically into [0, BoxSize) as in the
+  SWIFT output (1448 of 98304 coordinates were outside in the 32³ test). No legacy option.
 
 ### Other changes
 

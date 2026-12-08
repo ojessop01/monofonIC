@@ -66,6 +66,16 @@ inline T wrap_periodic( double x, double L )
 	return (yt < static_cast<T>(L)) ? yt : T(0);
 }
 
+//! Copy of the positions wrapped into [0, L) with wrap_periodic.
+template <typename T>
+inline std::vector<T> wrap_periodic_positions( const std::vector<T> &pos, double L )
+{
+	std::vector<T> wrapped( pos.size() );
+	for( size_t i = 0; i < pos.size(); ++i )
+		wrapped[i] = wrap_periodic<T>( pos[i], L );
+	return wrapped;
+}
+
 /*!
  * @brief Name of the file written by this task when every MPI task writes its own file.
  *
