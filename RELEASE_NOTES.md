@@ -13,6 +13,8 @@
   the exchange overflowed silently) and stop with an error above.
 - **Fix:** Fourier interpolation between grids of different size no longer deadlocks or reads out of
   bounds when upsampling by more than 2x, and sends all data of complex grids under MPI.
+- **Fix:** `Grid_FFT::zero_DC_mode()` in real space under MPI subtracts the global mean (it divided
+  the global sum by the local size); `Grid_FFT::dealias()` uses the grid's own Nyquist wave number.
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.

@@ -24,6 +24,7 @@
 #include <general.hh>
 #include <bounding_box.hh>
 #include <typeinfo>
+#include <type_traits>
 
 /// @brief enum to indicate whether a grid is currently in real or k-space
 enum space_t { kspace_id, rspace_id };
@@ -854,7 +855,10 @@ public:
         }
         else
         {
-            data_t sum = 0.0;
+            // accumulate in at least double precision
+            using acc_t = std::common_type_t<real_t, double>;
+            using sum_t = std::conditional_t<std::is_same<data_t, real_t>::value, acc_t, std::complex<acc_t>>;
+            sum_t sum = 0.0;
             // #pragma omp parallel for reduction(+:sum)
             for (size_t i = 0; i < sizes_[0]; ++i)
             {
@@ -868,13 +872,13 @@ public:
             }
             if( bdistributed ){
 #if defined(USE_MPI)
-                data_t glob_sum = 0.0;
+                sum_t glob_sum = 0.0;
                 MPI_Allreduce(reinterpret_cast<void *>(&sum), reinterpret_cast<void *>(&glob_sum),
-                            1, MPI::get_datatype<data_t>(), MPI_SUM, MPI_COMM_WORLD);
+                            1, MPI::get_datatype<sum_t>(), MPI_SUM, MPI_COMM_WORLD);
                 sum = glob_sum;
 #endif
             }
-            sum /= sizes_[0] * sizes_[1] * sizes_[2];
+            sum /= acc_t(n_[0]) * acc_t(n_[1]) * acc_t(n_[2]);
 
 #pragma omp parallel for
             for (size_t i = 0; i < sizes_[0]; ++i)
@@ -883,21 +887,17 @@ public:
                 {
                     for (size_t k = 0; k < sizes_[2]; ++k)
                     {
-                        this->relem(i, j, k) -= sum;
+                        this->relem(i, j, k) -= data_t(sum);
                     }
                 }
             }
         }
     }
 
+    //! zero all modes with |k| above 2/3 of the smallest Nyquist wave number
     void dealias(void)
     {
-        static const real_t kmax[3] =
-            {(real_t)(2.0 / 3.0 * (real_t)n_[0] / 2 * kfac_[0]),
-             (real_t)(2.0 / 3.0 * (real_t)n_[1] / 2 * kfac_[1]),
-             (real_t)(2.0 / 3.0 * (real_t)n_[2] / 2 * kfac_[2])};
-
-        //static const real_t kmax2 = kmax*kmax;
+        const real_t kmax = real_t(2.0 / 3.0) * std::min(std::min(kny_[0], kny_[1]), kny_[2]);
 
         for (size_t i = 0; i < this->size(0); ++i)
         {
@@ -907,8 +907,7 @@ public:
                 for (size_t k = 0; k < this->size(2); ++k)
                 {
                     auto kk = get_k<real_t>(i, j, k);
-                    //if (std::abs(kk[0]) > kmax[0] || std::abs(kk[1]) > kmax[1] || std::abs(kk[2]) > kmax[2])
-                    if( kk.norm() > kmax[0] )
+                    if( kk.norm() > kmax )
                         this->kelem(i,j,k) = 0.0;
                     // ++idx;
                 }
