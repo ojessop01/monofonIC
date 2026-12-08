@@ -25,6 +25,8 @@
   used for the ICs (delta was divided by D+(ztarget) twice, the theta columns held delta).
 - **Fix:** column header of `input_powerspec.txt`; `GrowthFactors.txt` labels its third column dotD
   (not f) and is written as `<config>_GrowthFactors.txt` like the other tables.
+- **Fix:** example.conf: `transfer = CAMB_file`, `TransferComponent` defaults to `matter`; documents
+  the unit of `k_p`, the flatness condition and the treatment of massive neutrinos.
 
 ## v1.2b (4 December 2026)
 
