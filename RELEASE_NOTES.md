@@ -44,6 +44,8 @@
   `sigma_8 = -1` (or `A_s = -1`); the sigma_8 of the ICs is in `ICs_parameters/Derived`.
 - **Fix:** non-finite particle positions stop the run (SWIFT wrote them as 0). pkdgrav3 single
   precision wrote positions just below 0 as +0.5 instead of -0.5; GenericIO could write x = L.
+- **Fix:** Gadget-HDF5 header: `Flag_DoublePrecision` is written, and with `Gadget2Compatibility = no`
+  also `NumPart_Total_HighWord` (zeros); the AREPO and SWIFT readers require them.
 
 ## v1.2b (4 December 2026)
 
