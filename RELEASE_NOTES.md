@@ -9,6 +9,9 @@
 - **Eulerian field output** (`generic` with `generic_out_eulerian`, `grafic2` baryons): hbar now uses
   the largest potential difference of the whole grid; it missed the last slab of every MPI task and
   depended on the task count. 16³ test: hbar 28.57 -> 30.93, fields change by 5–7% rms.
+- **PLT builds** (`-DENABLE_PLT=ON`): the PLT velocity correction is the mode growth rate alpha
+  instead of 1/alpha. Per mode the velocity changes by alpha², e.g. 1.13 at the sc Nyquist wave
+  number along an axis and 0.25 at the corner (32³ PLT mesh). Builds without PLT are unaffected.
 
 ### Other changes
 
