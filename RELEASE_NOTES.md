@@ -27,6 +27,8 @@
   file or dataset cannot be created, instead of printing HDF5 errors and continuing.
 - **Fix:** the particle mass diagnostic ("fractional RMS") of masked particle loads printed the
   variance instead of the RMS; for uniform masses it printed NaN.
+- **Fix:** `particle_container::get_local_offset()` returned the local particle count instead of the
+  offset of the task's first particle (no caller in monofonIC).
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.
