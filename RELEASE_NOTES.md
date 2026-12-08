@@ -15,6 +15,10 @@
 - **Fix:** `CLASS` stopped with an input error when `m_nu1 = 0` and `m_nu2` or `m_nu3` is set.
 - **Change:** warning when a given `Omega_L` is replaced by 1 - Omega_m - Omega_r (flatness).
 - **Fix:** overriding parameters of a `ParameterSet` no longer modifies the stored set.
+- **Fix:** `eisenstein` with `Omega_b = 0` stops with an error message instead of `exit(1)`.
+- **Fix:** `CAMB_file` ignored the last row of a table without a final newline.
+- **Change:** warning when `ztarget` is set with `eisenstein`; log notes on how massive neutrinos
+  are treated by the growth factors, `eisenstein` and `CAMB_file`.
 
 ## v1.2b (4 December 2026)
 

@@ -350,6 +350,8 @@ public:
         Dplus_target_ = D_of_a_(atarget_) / Dnow_;
 
         music::ilog << "Linear growth factors: D+_target = " << colors::CONFIG_VALUE << Dplus_target_ << colors::RESET << ", D+_start = " << colors::CONFIG_VALUE << Dplus_start_ << colors::RESET << std::endl;
+        if (cosmo_param_["Omega_nu_massive"] > 0.0)
+            music::ilog << "Massive neutrinos count as cold matter in the growth factors (back-scaling to zstart and LPT)." << std::endl;
 
         // set up transfer functions and compute normalisation
         transfer_function_ = std::move(select_TransferFunction_plugin(cf, cosmo_param_));
