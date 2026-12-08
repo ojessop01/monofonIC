@@ -43,10 +43,9 @@ std::vector<T> recenter_pkd_coordinates(const std::vector<T> &coords)
   std::vector<T> shifted(coords);
   for (size_t i = 0; i < shifted.size(); ++i)
   {
-    double x = std::fmod(static_cast<double>(shifted[i]), 1.0);
-    if (x < 0.0)
-      x += 1.0;
-    shifted[i] = static_cast<T>(x - 0.5);
+    // rounding to T can give +0.5, which is the same point as -0.5
+    const T x = static_cast<T>(wrap_periodic<double>(shifted[i], 1.0) - 0.5);
+    shifted[i] = (x < T(0.5)) ? x : T(-0.5);
   }
   return shifted;
 }

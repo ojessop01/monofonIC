@@ -494,18 +494,10 @@ protected:
    * @param x Coordinate in output length units.
    *
    * @return Wrapped coordinate; a rounded upper boundary maps to zero.
+   * @throws std::runtime_error If the coordinate is not finite.
    */
   template <typename T> inline T wrap_coord(double x) const {
-    double y = std::fmod(x, dim_);
-    if (y < 0.0) {
-      y += dim_;
-    }
-    // Rounding, in the wrap or to T, can land exactly on the upper edge
-    const T yt = (T)y;
-    if (!(yt < (T)dim_)) {
-      return T(0);
-    }
-    return yt;
+    return wrap_periodic<T>(x, dim_);
   }
 
   /**

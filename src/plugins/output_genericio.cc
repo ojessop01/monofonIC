@@ -96,9 +96,9 @@ public:
         auto _mass = reinterpret_cast<const float*>(pc.get_mass32_ptr());
 
         for(size_t i=0; i<npart; ++i) {
-            xx.push_back(fmod(_pos[3*i + 0]+lunit_, lunit_));
-            yy.push_back(fmod(_pos[3*i + 1]+lunit_, lunit_));
-            zz.push_back(fmod(_pos[3*i + 2]+lunit_, lunit_));
+            xx.push_back(wrap_periodic<float>(_pos[3*i + 0], lunit_));
+            yy.push_back(wrap_periodic<float>(_pos[3*i + 1], lunit_));
+            zz.push_back(wrap_periodic<float>(_pos[3*i + 2], lunit_));
             vx.push_back(_vel[3*i + 0]);
             vy.push_back(_vel[3*i + 1]);
             vz.push_back(_vel[3*i + 2]);

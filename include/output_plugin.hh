@@ -20,6 +20,8 @@
 #include <string>
 #include <cstring>
 #include <cstdlib>
+#include <cmath>
+#include <stdexcept>
 #include <map>
 
 #include <particle_container.hh>
@@ -44,6 +46,24 @@ enum class output_type {particles,field_lagrangian,field_eulerian};
 	MPI_Abort( MPI_COMM_WORLD, 1 );
 #endif
 	std::exit(1);
+}
+
+/*!
+ * @brief Periodically wrap a coordinate into [0, L) at the precision T stored in the file.
+ *
+ * The wrapped value is rounded to T before the upper edge is checked, so a value that rounds
+ * to L is mapped to 0. Throws for non-finite coordinates.
+ */
+template <typename T>
+inline T wrap_periodic( double x, double L )
+{
+	if( !std::isfinite(x) )
+		throw std::runtime_error("non-finite particle position in output");
+	double y = std::fmod(x, L);
+	if( y < 0.0 )
+		y += L;
+	const T yt = static_cast<T>(y);
+	return (yt < static_cast<T>(L)) ? yt : T(0);
 }
 
 /*!
