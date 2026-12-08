@@ -21,6 +21,8 @@
   bounds when upsampling by more than 2x, and sends all data of complex grids under MPI.
 - **Fix:** `Grid_FFT::zero_DC_mode()` in real space under MPI subtracts the global mean (it divided
   the global sum by the local size); `Grid_FFT::dealias()` uses the grid's own Nyquist wave number.
+- **Fix:** the error column of the sampled power spectrum files (`*_powerspec_sampled_*.txt`,
+  testing outputs) was mis-scaled and mostly NaN.
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.
