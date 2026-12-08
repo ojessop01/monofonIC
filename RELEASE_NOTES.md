@@ -23,6 +23,8 @@
   the global sum by the local size); `Grid_FFT::dealias()` uses the grid's own Nyquist wave number.
 - **Fix:** the error column of the sampled power spectrum files (`*_powerspec_sampled_*.txt`,
   testing outputs) was mis-scaled and mostly NaN.
+- **Fix:** grid HDF5 output (testing modes, plane-wave diagnostics) stops with an error when the
+  file or dataset cannot be created, instead of printing HDF5 errors and continuing.
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.
