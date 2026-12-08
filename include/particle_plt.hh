@@ -575,11 +575,12 @@ public:
     inline real_t vfac_corr( std::array<size_t,3> ijk  ) const
     {
         real_t ix = ijk[0]*mapratio_, iy = ijk[1]*mapratio_, iz = ijk[2]*mapratio_;
+        // growth exponent alpha of the mode, D ~ a^alpha in EdS, so dlnD/dlna = alpha
         const real_t alpha = 1.0/std::real(D_xy_.get_cic_kspace({ix,iy,iz}));
-        return 1.0/alpha;
+        return alpha;
         // // below is for LCDM, but it is a tiny correction for typical starting redshifts:
         //! X = \Omega_\Lambda / \Omega_m
-        // return 1.0 / (alpha - (2*std::pow(aini_,3)*alpha*(2 + alpha)*XmL_*Hypergeometric2F1((3 + alpha)/3.,(5 + alpha)/3.,
+        // return (alpha - (2*std::pow(aini_,3)*alpha*(2 + alpha)*XmL_*Hypergeometric2F1((3 + alpha)/3.,(5 + alpha)/3.,
         //     (13 + 4*alpha)/6.,-(std::pow(aini_,3)*XmL_)))/
         //     ((7 + 4*alpha)*Hypergeometric2F1(alpha/3.,(2 + alpha)/3.,(7 + 4*alpha)/6.,-(std::pow(aini_,3)*XmL_))));
     }
