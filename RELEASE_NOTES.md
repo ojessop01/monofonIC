@@ -29,6 +29,9 @@
   variance instead of the RMS; for uniform masses it printed NaN.
 - **Fix:** `particle_container::get_local_offset()` returned the local particle count instead of the
   offset of the task's first particle (no caller in monofonIC).
+- **Change:** a warning is printed when a constraint field is combined with `DoFixing` or
+  `DoInversion`, which also act on the constrained modes; the constraint file format is documented
+  in `example.conf`.
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.

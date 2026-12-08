@@ -403,6 +403,7 @@ int run( config_file& the_config )
     // TODO: move to separate routine
     //--------------------------------------------------------------------
     if( bAddConstrainedModes ){
+        // the grid size is replaced by that of the cubic dataset in the file
         Grid_FFT<real_t,false> cwnoise({8,8,8}, {boxlen,boxlen,boxlen});
         cwnoise.Read_from_HDF5( the_config.get_value<std::string>("random", "ConstraintFieldFile"), 
                 the_config.get_value<std::string>("random", "ConstraintFieldName") );
@@ -458,6 +459,11 @@ int run( config_file& the_config )
         // music::ilog << "  ... new field: re <w>=" << nrs1/count << " <w^2>-<w>^2=" << nrs2/count-nrs1*nrs1/count/count << std::endl;
         // music::ilog << "  ... new field: im <w>=" << nis1/count << " <w^2>-<w>^2=" << nis2/count-nis1*nis1/count/count << std::endl;
         music::ilog << "White noise field large-scale modes overwritten with external field." << std::endl;
+        if( bDoFixing || bDoInversion ){
+            music::wlog << "DoFixing/DoInversion are applied after the constraints: the constrained modes are"
+                        << (bDoFixing? " amplitude-fixed" : "") << ((bDoFixing && bDoInversion)? " and" : "")
+                        << (bDoInversion? " inverted" : "") << " too." << std::endl;
+        }
     }
 
     //--------------------------------------------------------------------
