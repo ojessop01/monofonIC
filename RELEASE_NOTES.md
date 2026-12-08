@@ -8,6 +8,8 @@
   with `gnl != 0`: 4.7e-4 relative rms in phi(1) (64³, 200 Mpc/h, `gnl = 1e5`; linear in gnl).
 - **`cosmology/norm`** now also applies without f_NL and g_NL; it was ignored there. Configs with
   `norm != 1` and `fnl = gnl = 0`: phi(1) is multiplied by norm.
+- **`ParticleLoad` in upper or mixed case** (e.g. `FCC`): now gives the named lattice; it silently
+  fell back to sc. No legacy option.
 
 ### Other changes
 
@@ -18,6 +20,8 @@
   other values are an error instead of silently giving the default.
 - **Change:** `#`, `;` and `%` start a comment only at the start of a line or after white space
   (`filename = ics#1.hdf5` is kept); indented `[section]` lines are recognised.
+- **Change:** an unknown `ParticleLoad`, `LPTorder` other than 1, 2 or 3 (unset still means 3), an odd
+  `GridRes` and an incomplete `LSS_aniso_l{x,y,z}` are errors; they were replaced or ignored.
 
 ## v1.2b (4 December 2026)
 
