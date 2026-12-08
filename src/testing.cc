@@ -53,12 +53,12 @@ void output_potentials_and_densities(
             {
                 auto kk = phi.get_k<real_t>(i, j, k);
                 size_t idx = phi.get_idx(i, j, k);
-                auto laplace = -kk.norm_squared();
+                auto mlaplace = kk.norm_squared();
 
-                // compute densities associated to respective potentials as well
-                delta.kelem(idx)  = laplace * phi.kelem(idx);
-                delta2.kelem(idx) = laplace * phi2.kelem(idx);
-                delta3.kelem(idx) = laplace * (phi3a.kelem(idx) + phi3b.kelem(idx));
+                // compute densities associated to respective potentials as well, delta = -nabla^2 phi as in the ICs
+                delta.kelem(idx)  = mlaplace * phi.kelem(idx);
+                delta2.kelem(idx) = mlaplace * phi2.kelem(idx);
+                delta3.kelem(idx) = mlaplace * (phi3a.kelem(idx) + phi3b.kelem(idx));
             }
         }
     }
