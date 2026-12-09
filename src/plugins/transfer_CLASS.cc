@@ -73,6 +73,7 @@ private:
   interpolated_function_1d<true, true, false> delta_c0_, delta_b0_, delta_n0_, delta_m0_, theta_c0_, theta_b0_, theta_n0_, theta_m0_;
 
   double zstart_, ztarget_, astart_, atarget_, kmax_, kmin_, h_, tnorm_, f_b_, f_c_;
+  double kmax_tol_ = 0.0; //!< kmax with the former safety factor 2, used only to choose tol_perturbations_integration
   bool do_finite_temp_ = false;
   std::unique_ptr<cosmology::ClassThermoPerturbData> thermo_data_;
 
@@ -177,7 +178,7 @@ private:
     add_class_parameter("k_per_decade_for_pk", 100);
     add_class_parameter("k_per_decade_for_bao", 100);
     add_class_parameter("compute damping scale", "yes");
-    add_class_parameter("tol_perturbations_integration", (kmax_ * h_ > 250.0) ? 1.e-6 : 1.e-8);
+    add_class_parameter("tol_perturbations_integration", (kmax_tol_ * h_ > 250.0) ? 1.e-6 : 1.e-8);
     add_class_parameter("tol_background_integration", 1e-9);
     add_class_parameter("l_max_g" , 31);
     add_class_parameter("l_max_pol_g" , 31);
@@ -711,8 +712,15 @@ public:
     // determine highest k we will need for the resolution selected (optional ClassKmaxSafetyFactor override, E6)
     double lbox = pcf_->get_value<double>("setup", "BoxLength");
     int nres = pcf_->get_value<double>("setup", "GridRes");
-    const double kmax_safety = pcf_->get_value_safe<double>("cosmology", "ClassKmaxSafetyFactor", 2.0);
-    kmax_ = std::max(20.0, 2.0 * M_PI / lbox * nres / 2 * sqrt(3) * std::max(1.05, kmax_safety));
+    // The finite-T tables are only evaluated up to the grid corner k_Nyq*sqrt(3), and CLASS evolves each k-mode
+    // independently, so a smaller factor leaves the particle data unchanged (bit-identical at 64^3 for 2.0 vs 1.1)
+    // while skipping the most expensive modes (CLASS 286 s -> 29 s). The legacy path keeps 2.0: it interpolates the
+    // CLASS table with a global spline whose interior values depend on the end point.
+    const double kcorner = 2.0 * M_PI / lbox * nres / 2 * sqrt(3);
+    const double kmax_safety = pcf_->get_value_safe<double>("cosmology", "ClassKmaxSafetyFactor", do_finite_temp_ ? 1.1 : 2.0);
+    kmax_ = std::max(20.0, kcorner * std::max(1.05, kmax_safety));
+    // the integration tolerance is chosen from the former default kmax (factor 2), so that it does not depend on the factor
+    kmax_tol_ = std::max(20.0, kcorner * 2.0);
 
     // initialise CLASS and get the normalisation
     this->init_ClassEngine();
