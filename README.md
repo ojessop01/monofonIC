@@ -14,7 +14,7 @@ Currently supported features (the list is growing, so check back):
 
 - Support for PPT (Semiclassical PT for Eulerian grids) up to 2nd order
 
-- Support for mixed CDM+baryon sims 
+- Support for mixed CDM+baryon sims, including self-consistent **finite-temperature baryon-CDM 1LPT/2LPT** (`DoBaryonFiniteTemp = yes`) with spatially varying sound speed $c_s(\mathbf{x})$, perturbed recombination, nonlinear relative-velocity / Biermann baroclinic vorticity, and coherent supersonic patch streaming $\mathbf{V}_{\mathrm{bc}}$ (`DoStreamingVelocity = yes`; see `docs/paper_finite_temp_lpt/paper.pdf`).
 
 - Multiple Einstein-Boltzmann modules: direct interface with [CLASS](https://lesgourg.github.io/class_public/class.html), file input from CAMB, and fitting formulae (Eisenstein&Hu).
 

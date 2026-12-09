@@ -73,6 +73,8 @@ private:
   interpolated_function_1d<true, true, false> delta_c0_, delta_b0_, delta_n0_, delta_m0_, theta_c0_, theta_b0_, theta_n0_, theta_m0_;
 
   double zstart_, ztarget_, astart_, atarget_, kmax_, kmin_, h_, tnorm_, f_b_, f_c_;
+  bool do_finite_temp_ = false;
+  std::unique_ptr<cosmology::ClassThermoPerturbData> thermo_data_;
 
   
   // std::unique_ptr<ClassEngine> the_ClassEngine_;
@@ -89,7 +91,15 @@ private:
   void init_ClassEngine(void)
   {
     //--- general parameters ------------------------------------------
-    add_class_parameter("z_max_pk", std::max(std::max(zstart_, ztarget_),199.0)); // use 1.2 as safety
+    if (do_finite_temp_)
+    {
+      add_class_parameter("z_max_pk", std::max(std::max(zstart_, ztarget_), 1250.0));
+      add_class_parameter("matter_source_in_current_gauge", "yes");
+    }
+    else
+    {
+      add_class_parameter("z_max_pk", std::max(std::max(zstart_, ztarget_), 199.0)); // use 1.2 as safety
+    }
     add_class_parameter("P_k_max_h/Mpc", std::max(2.0,kmax_));
     add_class_parameter("output", "dTk,vTk,mTk,mPk");
     add_class_parameter("extra metric transfer functions","yes");
@@ -163,11 +173,11 @@ private:
     // additional parameters
     add_class_parameter("reio_parametrization", "reio_none");
 
-    // precision parameters
+    // precision parameters (relax the ndf15 tolerance above k > 250 Mpc^-1: at 1e-8 CLASS stalls or hits absh <= hmin there)
     add_class_parameter("k_per_decade_for_pk", 100);
     add_class_parameter("k_per_decade_for_bao", 100);
     add_class_parameter("compute damping scale", "yes");
-    add_class_parameter("tol_perturbations_integration", 1.e-8);
+    add_class_parameter("tol_perturbations_integration", (kmax_ * h_ > 250.0) ? 1.e-6 : 1.e-8);
     add_class_parameter("tol_background_integration", 1e-9);
     add_class_parameter("l_max_g" , 31);
     add_class_parameter("l_max_pol_g" , 31);
@@ -536,6 +546,132 @@ private:
     return _SUCCESS_;
   }
 
+  void extract_raw_class_slice(double z, std::vector<double> &dc, std::vector<double> &tc_newt,
+                               std::vector<double> &db, std::vector<double> &tb_newt,
+                               std::vector<double> &dg, std::vector<double> &tg_newt)
+  {
+    z = std::max(z, 1e-10);
+    double tau = 0.0;
+    if (background_tau_of_z(&ba_, z, &tau) == _FAILURE_)
+      throw std::runtime_error(std::string("CLASS background_tau_of_z failed: ") + ba_.error_message);
+
+    const int index_md = pt_.index_md_scalars;
+    const size_t nk = pt_.k_size[index_md];
+    dc.assign(nk, 0.0);
+    db.assign(nk, 0.0);
+    dg.assign(nk, 0.0);
+    std::vector<double> tb_sync(nk, 0.0), tg_sync(nk, 0.0), h_prime(nk, 0.0), eta_prime(nk, 0.0);
+
+    call_perturb_sources_at_tau(index_md, 0, pt_.index_tp_delta_cdm, tau, &dc[0]);
+    call_perturb_sources_at_tau(index_md, 0, pt_.index_tp_delta_b, tau, &db[0]);
+    call_perturb_sources_at_tau(index_md, 0, pt_.index_tp_delta_g, tau, &dg[0]);
+    call_perturb_sources_at_tau(index_md, 0, pt_.index_tp_theta_b, tau, &tb_sync[0]);
+    call_perturb_sources_at_tau(index_md, 0, pt_.index_tp_theta_g, tau, &tg_sync[0]);
+    call_perturb_sources_at_tau(index_md, 0, pt_.index_tp_eta_prime, tau, &eta_prime[0]);
+    call_perturb_sources_at_tau(index_md, 0, pt_.index_tp_h_prime, tau, &h_prime[0]);
+
+    tc_newt.resize(nk);
+    tb_newt.resize(nk);
+    tg_newt.resize(nk);
+    for (size_t ik = 0; ik < nk; ++ik)
+    {
+      const double alphak2 = 0.5 * (h_prime[ik] + 6.0 * eta_prime[ik]);
+      tc_newt[ik] = alphak2;
+      tb_newt[ik] = alphak2 + tb_sync[ik];
+      tg_newt[ik] = alphak2 + tg_sync[ik];
+    }
+  }
+
+  void extract_thermo_perturb_data(double A_s_val)
+  {
+    thermo_data_ = std::make_unique<cosmology::ClassThermoPerturbData>();
+    auto &td = *thermo_data_;
+
+    td.z_dec = th_.z_d;
+    td.a_dec = 1.0 / (1.0 + td.z_dec);
+    td.a_start = astart_;
+    td.h = h_;
+    td.Omega_b = cosmo_params_["Omega_b"];
+    td.Omega_c = cosmo_params_["Omega_c"];
+    td.T_cmb0 = cosmo_params_["Tcmb"];
+    td.YHe = cosmo_params_["YHe"];
+    td.A_s = A_s_val;
+    td.n_s = cosmo_params_["n_s"];
+    td.k_pivot_Mpc = cosmo_params_["k_p"];
+    td.gamma_gas = pcf_->get_value_safe<double>("cosmology", "gamma", 5.0 / 3.0);
+
+    const size_t n_bg = 512;
+    const double lna_min = std::log(std::min(2e-4, 0.5 * td.a_dec));
+    const double lna_max = 0.0;
+    td.lna_bg.resize(n_bg);
+    td.H_Mpc.resize(n_bg);
+    td.Tb_K.resize(n_bg);
+    td.xe.resize(n_bg);
+    td.wb.resize(n_bg);
+    td.cb2.resize(n_bg);
+    td.dkappa_Mpc.resize(n_bg);
+    td.R_gb.resize(n_bg);
+
+    std::vector<double> pvecback(ba_.bg_size, 0.0);
+    std::vector<double> pvecthermo(th_.th_size, 0.0);
+    int last_bg = 0, last_th = 0;
+
+    for (size_t i = 0; i < n_bg; ++i)
+    {
+      const double lna = lna_min + (lna_max - lna_min) * double(i) / double(n_bg - 1);
+      const double a = std::exp(lna);
+      const double z = std::max(0.0, 1.0 / a - 1.0);
+      double tau = 0.0;
+      if (background_tau_of_z(&ba_, z, &tau) == _FAILURE_)
+        throw std::runtime_error(std::string("CLASS background_tau_of_z failed: ") + ba_.error_message);
+      if (background_at_tau(&ba_, tau, long_info, inter_normal, &last_bg, pvecback.data()) == _FAILURE_)
+        throw std::runtime_error(std::string("CLASS background_at_tau failed: ") + ba_.error_message);
+      if (thermodynamics_at_z(&ba_, &th_, z, inter_normal, &last_th, pvecback.data(), pvecthermo.data()) == _FAILURE_)
+        throw std::runtime_error(std::string("CLASS thermodynamics_at_z failed: ") + th_.error_message);
+
+      td.lna_bg[i] = lna;
+      td.H_Mpc[i] = pvecback[ba_.index_bg_H];
+      td.Tb_K[i] = pvecthermo[th_.index_th_Tb];
+      td.xe[i] = pvecthermo[th_.index_th_xe];
+      td.wb[i] = pvecthermo[th_.index_th_wb];
+      td.cb2[i] = pvecthermo[th_.index_th_cb2];
+      td.dkappa_Mpc[i] = pvecthermo[th_.index_th_dkappa];
+      td.R_gb[i] = (4.0 * pvecback[ba_.index_bg_rho_g]) / (3.0 * pvecback[ba_.index_bg_rho_b]);
+    }
+
+    const int index_md = pt_.index_md_scalars;
+    const size_t nk = pt_.k_size[index_md];
+    td.k_Mpc.resize(nk);
+    for (size_t ik = 0; ik < nk; ++ik)
+      td.k_Mpc[ik] = pt_.k[index_md][ik];
+
+    extract_raw_class_slice(td.z_dec, td.dc_dec, td.tc_newt_dec, td.db_dec, td.tb_newt_dec, td.dg_dec, td.tg_newt_dec);
+
+    std::vector<double> dummy_tg;
+    extract_raw_class_slice(zstart_, td.dc_start_class, td.tc_newt_start_class,
+                            td.db_start_class, td.tb_newt_start_class, td.dg_start_class, dummy_tg);
+
+    // 512 slices: resolves post-drag photon monopole/dipole oscillations (< 5e-10 vs 1024 slices, A6)
+    const size_t n_pt = 512;
+    const double lna_d = std::log(td.a_dec);
+    const double lna_s = std::log(astart_);
+    td.lna_pt.resize(n_pt);
+    td.dg_grid.resize(n_pt);
+    td.tg_newt_grid.resize(n_pt);
+    td.tbc_newt_grid.resize(n_pt);
+    std::vector<double> d1, d2, d3, d4;
+    for (size_t ia = 0; ia < n_pt; ++ia)
+    {
+      const double lna = lna_d + (lna_s - lna_d) * double(ia) / double(n_pt - 1);
+      const double z = 1.0 / std::exp(lna) - 1.0;
+      td.lna_pt[ia] = lna;
+      extract_raw_class_slice(z, d1, d2, d3, d4, td.dg_grid[ia], td.tg_newt_grid[ia]);
+      td.tbc_newt_grid[ia].resize(d2.size());
+      for (size_t ik = 0; ik < d2.size(); ++ik)
+        td.tbc_newt_grid[ia][ik] = d4[ik] - d2[ik];
+    }
+  }
+
 public:
   explicit transfer_CLASS_plugin(config_file &cf, const cosmology::parameters& cosmo_params)
       : TransferFunction_plugin(cf,cosmo_params)
@@ -549,6 +685,8 @@ public:
     atarget_ = 1.0 / (1.0 + ztarget_);
     zstart_ = pcf_->get_value<double>("setup", "zstart");
     astart_ = 1.0 / (1.0 + zstart_);
+    do_finite_temp_ = pcf_->get_value_safe<bool>("setup", "DoBaryonFiniteTemp", false) &&
+                      pcf_->get_value_safe<bool>("setup", "DoBaryons", false);
 
     total_type_ = cosmo_params_.get_total_type();
 
@@ -570,10 +708,11 @@ public:
       music::ilog << "CLASS: Using sigma8_ =" << colors::CONFIG_VALUE << sigma8 << colors::RESET << " to normalise the transfer function." << std::endl;
     }
 
-    // determine highest k we will need for the resolution selected
+    // determine highest k we will need for the resolution selected (optional ClassKmaxSafetyFactor override, E6)
     double lbox = pcf_->get_value<double>("setup", "BoxLength");
     int nres = pcf_->get_value<double>("setup", "GridRes");
-    kmax_ = std::max(20.0, 2.0 * M_PI / lbox * nres / 2 * sqrt(3) * 2.0); // 120% of spatial diagonal, or k=10h Mpc-1
+    const double kmax_safety = pcf_->get_value_safe<double>("cosmology", "ClassKmaxSafetyFactor", 2.0);
+    kmax_ = std::max(20.0, 2.0 * M_PI / lbox * nres / 2 * sqrt(3) * std::max(1.05, kmax_safety));
 
     // initialise CLASS and get the normalisation
     this->init_ClassEngine();
@@ -612,8 +751,11 @@ public:
     delta_m0_.set_data(k, dm);
     theta_m0_.set_data(k, tm);
 
-     // compute the transfer function at z=z_target using CLASS engine
-    this->run_ClassEngine(ztarget_, k, dc, tc, db, tb, dn, tn, dm, tm);
+     // compute the transfer function at z=z_target using CLASS engine (skip duplicate call when ztarget_ == 0.0, E6)
+    if (ztarget_ != 0.0)
+    {
+      this->run_ClassEngine(ztarget_, k, dc, tc, db, tb, dn, tn, dm, tm);
+    }
     delta_c_.set_data(k, dc);
     theta_c_.set_data(k, tc);
     delta_b_.set_data(k, db);
@@ -631,6 +773,11 @@ public:
     tf_distinct_ = true;
     tf_withvel_ = true;
     tf_withtotal0_ = true;
+
+    if (do_finite_temp_)
+    {
+      this->extract_thermo_perturb_data(A_s_);
+    }
 
     // Free CLASS structures immediately after extracting transfer function data
     // to avoid keeping ~116 MB in memory throughout the entire run
@@ -693,6 +840,11 @@ public:
 
   inline double get_kmin(void) const { return kmin_ / h_; }
   inline double get_kmax(void) const { return kmax_ / h_; }
+
+  const cosmology::ClassThermoPerturbData *get_thermo_perturb_data(void) const override
+  {
+    return thermo_data_.get();
+  }
 };
 
 namespace

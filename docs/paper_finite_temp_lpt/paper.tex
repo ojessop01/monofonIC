@@ -1,0 +1,623 @@
+% mnras_template.tex — Self-contained MNRAS paper on finite-temperature & streaming baryon-CDM LPT in monofonIC
+\documentclass[fleqn,usenatbib]{mnras}
+
+\usepackage{newtxtext,newtxmath}
+\usepackage[T1]{fontenc}
+\usepackage{ae,aecompl}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{microtype}
+
+\newcommand{\monofonic}{\textsc{monofonIC}}
+\newcommand{\classcode}{\textsc{class}}
+\newcommand{\swiftcode}{\textsc{swift}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\ii}{\mathrm{i}}
+\newcommand{\ee}{\mathrm{e}}
+\newcommand{\calH}{\mathcal{H}}
+\newcommand{\calD}{\mathcal{D}}
+\newcommand{\bvec}[1]{\bm{#1}}
+\newcommand{\kvec}{\bvec{k}}
+\newcommand{\qvec}{\bvec{q}}
+\newcommand{\xvec}{\bvec{x}}
+\newcommand{\vvec}{\bvec{v}}
+\newcommand{\uvec}{\bvec{u}}
+\newcommand{\Psivec}{\bvec{\Psi}}
+\newcommand{\Avec}{\bvec{A}}
+\newcommand{\Vbc}{\bvec{V}_{\mathrm{bc}}}
+\newcommand{\vbc}{\bvec{v}_{\mathrm{bc}}}
+\newcommand{\dbc}{\delta_{\mathrm{bc}}}
+\newcommand{\tbc}{\theta_{\mathrm{bc}}}
+\newcommand{\ciso}{c_{\mathrm{iso}}}
+\newcommand{\cs}{c_s}
+
+\title[Finite-$T$ baryon--CDM LPT in \textsc{monofonIC}]{Self-consistent finite-temperature baryon--CDM Lagrangian perturbation theory: spatially varying sound speed, relative velocities, and initial conditions in \textsc{monofonIC}}
+
+\author[O. Jessop]{
+Owen Jessop$^{1}$\thanks{E-mail: owen.jessop2@durham.ac.uk}
+\\
+$^{1}$Institute for Computational Cosmology, Department of Physics, Durham University, South Road, Durham DH1 3LE, UK
+}
+
+\date{Accepted XXX. Received YYY; in original form ZZZ}
+\pubyear{2026}
+
+\begin{document}
+\label{firstpage}
+\pagerange{\pageref{firstpage}--\pageref{lastpage}}
+\maketitle
+
+\begin{abstract}
+Cosmological hydrodynamical simulations rely on Lagrangian perturbation theory (LPT) to map linear Einstein--Boltzmann fluctuations at high redshift into particle positions, velocities, masses, and thermodynamic states. Existing multi-fluid LPT generators, notably \monofonic, treat baryons and cold dark matter (CDM) as pressureless ($T_{\mathrm{b}} = 0$) dust, back-scale present-day transfer functions from $z=0$, and include baryon--CDM relative velocities ($\vbc$) only at linear order. Four obstructions prevent extending standard back-scaling LPT to finite baryon temperature and higher-order $\vbc$: (i) $a \to 0$ slaving boundary conditions diverge on post-recombination decaying streaming modes; (ii) $z=0$ back-scaling mistakes late-time Jeans filtering of the growing mode for a primordial compensated mass perturbation, corrupting sub-Jeans power and producing negative gas particle masses; (iii) backward integration of stiff Compton thermalization amplifies round-off exponentially; and (iv) uniform gas temperatures omit spatial sound-speed fluctuations $\cs(\xvec)$ and streaming-induced downwind phase shifts. We formulate and implement in \monofonic\ a first-, second-, and third-order (1LPT--3LPT) compressible two-fluid LPT initialized forward from baryon kinematic decoupling ($z_{\mathrm{dec}} \simeq 1060$). A Gaussian Jeans-filtered Wronskian projection at $z_{\mathrm{start}}$ isolates the recombination compensated mass mode on baryon acoustic oscillation (BAO) scales while placing sub-Jeans pressure smoothing and coherent patch streaming ($\Vbc$) into species-distinct trajectories. Using an L-stable SDIRK4(3) solver, forward $5\times 5$ Green's-matrix Gauss--Legendre quadrature in $\sqrt{a}$, and step propagators with quadratic source interpolation in $a$ for 3LPT, the particle loads reproduce the code's finite-temperature linear $P_{\mathrm{b}}/P_{\mathrm{c}}$ to $\le 0.85$ per cent across nested boxes spanning $k = 0.01\text{--}201\,h\,\mathrm{Mpc}^{-1}$ at $z = 99$, capture the $+0.8$ to $+8.0$ per cent non-barotropic enhancement of $P_{\mathrm{b}}/P_{\mathrm{c}}$ over \classcode's barotropic closure at $k = 100\text{--}300\,h\,\mathrm{Mpc}^{-1}$, suppress artificial Eulerian vorticity by a factor of $1.4\times 10^3$ from 1LPT to 3LPT, and evolve cleanly in \swiftcode\ from $z = 99$ to $z = 20$ without the negative-mass stalls, sub-Jeans deficits, two-lattice coupling, or streaming phase errors of legacy initial conditions.
+\end{abstract}
+
+\begin{keywords}
+cosmology: theory -- large-scale structure of Universe -- hydrodynamics -- methods: numerical -- early Universe
+\end{keywords}
+
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Cosmological hydrodynamical simulations span gigaparsec baryon acoustic oscillation (BAO) and galaxy-cluster volumes \citep[e.g.][]{Schaller2024}, intermediate-volume galaxy formation runs, dwarf galaxy zoom-ins, and sub-megaparsec studies of Population~III star formation in high-redshift minihalos and 21-cm dark-ages structure \citep{Naoz2005,Tseliakhovich2010,Stacy2011,OLeary2012,AliHaimoud2014,Schauer2019}. Their accuracy depends on initial conditions (ICs) generated at $z_{\mathrm{start}} \sim 20\text{--}200$. Truncation errors from low-order perturbation theory excite decaying transients, while discrete force errors between staggered dark matter and gas lattices introduce spurious two-fluid coupling that biases small-scale baryon fractions and halo mass functions \citep{Angulo2013,Valkenburg2017,Bird2020,Michaux2021}.
+
+\citet{Rampf2021} and \citet{Hahn2021} addressed the large-scale two-fluid discreteness problem for cold ($T_{\mathrm{b}} = 0$) baryon--CDM mixtures in \monofonic. Expanding around the single-fluid centre-of-mass (CoM) growing mode up to third-order Lagrangian perturbation theory (3LPT) and absorbing the post-recombination constant compensated density difference $\dbc \equiv \delta_{\mathrm{b}} - \delta_{\mathrm{c}}$ into time-independent particle mass perturbations rather than differential displacements, \citet{Hahn2021} suppressed artificial $a^{1/2}$ two-lattice growth modes on BAO scales. However, \monofonic\ treats baryons at zero temperature ($c_s = 0$), assigns all gas particles a uniform background temperature derived from a power-law fit, and truncates the decaying baryon--CDM relative velocity $\vbc \equiv \vvec_{\mathrm{b}} - \vvec_{\mathrm{c}}$ at first order (\texttt{DoBaryonVrel = yes}). Related massive-neutrino back-scaling methods such as \textsc{zwindstroom} \citep{Elbers2022} likewise treat baryons as pressureless.
+
+Extending multi-fluid LPT in \monofonic\ to finite baryon temperature, spatially varying sound speeds $\cs(\xvec, t)$, and nonlinear relative velocities faces four structural obstructions in standard back-scaling pipelines:
+\begin{enumerate}
+\item \textit{The $D_+ \to 0$ slaving singularity for relative velocities.} Following single-fluid LPT conventions, \citet[equation~40c]{Rampf2021} formulate higher-order multi-fluid LPT via asymptotic slaving boundary conditions as the linear growth factor $D_+(a) \to 0$ ($a \to 0$). After kinematic decoupling at $z_{\mathrm{dec}} \simeq 1060$, free-streaming relative velocities decay approximately as $|\vbc| \propto a^{-1}$, so $\theta_{\mathrm{bc}} \propto D_+^{-1/2}$. Extrapolating this post-recombination scaling backward to $D_+ \to 0$ across recombination---where tight Thomson scattering in fact locked $\vbc \to 0$---produces unphysical $D_+^{-1}$ and $D_+^{-3}$ divergences in quadratic and cubic LPT integrals, preventing inclusion of $\vbc$ beyond 1LPT in that formalism.
+\item \textit{Failure of $z=0$ back-scaling near and above the Jeans scale.} Standard back-scaling evaluates Einstein--Boltzmann transfer functions at $z_{\mathrm{target}} = 0$ and rescales total matter by $D_+(z_{\mathrm{start}})/D_+(0)$ while holding the compensated mode $\dbc(k, z=0)$ fixed in time \citep{Hahn2021}. For cold fluids ($\cs = 0$), $\dbc$ is constant on sub-horizon scales once $\vbc$ decays. For warm baryons ($\cs > 0$), thermal pressure suppresses baryon infall near and above the Jeans wavenumber $k_{\mathrm{J}}(a) = \sqrt{\frac{3}{2}\Omega_{\mathrm{cb}}H_0^2 / (a\,\cs^2)}$, driving $\delta_{\mathrm{b}} \ll \delta_{\mathrm{c}}$ and $\dbc(k, a) \approx -\delta_{\mathrm{c}}(k, a) \propto D_+(a)$. Evaluating $\dbc$ at $z=0$ and holding it fixed back to $z_{\mathrm{start}}$ treats late-time Jeans filtering of the growing mode as a primordial mass perturbation, inflating small-scale $\dbc(z_{\mathrm{start}})$ by $D_+(0)/D_+(z_{\mathrm{start}}) \sim 50\text{--}100$, driving gas particle masses negative in megaparsec boxes, and placing gas particles on cold dark matter trajectories.
+\item \textit{Ill-posedness of backward Compton integration.} Between $z_{\mathrm{dec}} \simeq 1060$ and $z \sim 150$, residual free electrons ($x_e \sim 10^{-4}$) thermally couple gas to the cosmic microwave background (CMB) via Compton scattering at rate $\Gamma_{\mathrm{C}}(\tau)\bar{T}_\gamma/\bar{T}_{\mathrm{b}}$, exceeding the Hubble rate by four orders of magnitude near decoupling ($\Gamma_{\mathrm{C}}/H \simeq 2.7 \times 10^4$ at $z=1000$). Integrating dissipative Compton relaxation or its adjoint Green's operator backward in time amplifies floating-point round-off by $\exp(+\int_{\tau_{\mathrm{dec}}}^{\tau_{\mathrm{start}}} \Gamma_{\mathrm{C}}(\bar{T}_\gamma/\bar{T}_{\mathrm{b}})\,\dd\tau) \sim 10^{65}$.
+\item \textit{Inhomogeneous sound speeds and supersonic patch streaming.} During the dark ages ($z \sim 20\text{--}200$), the local baryon sound speed $\cs(\xvec, t) = \sqrt{\gamma k_{\mathrm{B}} T_{\mathrm{b}}(\xvec, t) / [\mu(\xvec, t) m_{\mathrm{H}}]}$ varies spatially due to competition between adiabatic compression ($\delta_T \to \frac{2}{3}\delta_{\mathrm{b}}$ at low $z$) and Compton thermalization ($\delta_T \to \frac{1}{4}\delta_\gamma$ at high $z$), modulated by perturbed recombination $\delta_{x_e}$ \citep{Naoz2005,Lewis2007,AliHaimoud2014}. Because $\delta_T/\delta_{\mathrm{b}} \simeq 0.25$ at $z = 99$ is smaller than the effective barotropic sound-speed response assumed by standard Boltzmann closures, small-scale baryon power also departs from barotropic linear theory. Simultaneously, on patches smaller than the Silk/BAO coherence scale ($L \lesssim 5\,h^{-1}\,\mathrm{Mpc}$), the supersonic rms streaming velocity $\sigma_{v_{\mathrm{bc}}}(z_{\mathrm{dec}}) \simeq 29.3\,\mathrm{km\,s^{-1}}$ acts as a coherent directional wind $\Vbc$ \citep{Tseliakhovich2010}. Adding a uniform velocity offset only at $z_{\mathrm{start}}$ omits the integrated $z_{\mathrm{dec}} \to z_{\mathrm{start}}$ anisotropic suppression of $P_{\mathrm{b}}(k, \mu)$, the downwind spatial phase shift between gas and CDM, and sound-speed Mach wakes \citep{OLeary2012,Ahn2016}.
+\end{enumerate}
+
+Here we formulate and validate a generalization of 1LPT, 2LPT, and 3LPT for compressible finite-temperature baryons and cold dark matter in \monofonic. We replace $a \to 0$ slaving and $z=0$ back-scaling with a forward initial-value formulation anchored at baryon kinematic decoupling $z_{\mathrm{dec}}$, paired with a Gaussian Jeans-filtered Wronskian decomposition at $z_{\mathrm{start}}$ that retains mass-encoded BAO compensation on large scales while placing sub-Jeans pressure smoothing, spatially varying sound speeds, and streaming dynamics into species-distinct Lagrangian trajectories.
+
+Section~\ref{sec:theory} derives the compressible two-fluid Euler--Poisson--Compton--recombination equations in a moving CoM frame, defines the Wronskian mass-mode separation, and presents the 1LPT, 2LPT, and 3LPT longitudinal, thermodynamic, and vortical equations together with their cold single-fluid reduction. Section~\ref{sec:implementation} describes the numerical implementation in \monofonic, including \classcode\ coupling \citep{Blas2011}, high-$k$ limitations of \classcode's internal \texttt{perturbed\_recombination} module, our SDIRK4(3) Green's-matrix quadrature, step-propagator history integration for 3LPT, and FFT/lookup optimizations. Section~\ref{sec:validation} validates the code in four stages: particle realization fidelity across nested boxes (Section~\ref{sec:val_fidelity}), non-circular small-scale physics, Eulerian vorticity, and 3LPT checks (Section~\ref{sec:val_physics_3lpt}), coherent supersonic streaming (Section~\ref{sec:val_streaming}), dynamical evolution from $z = 99$ to $z = 20$ with \swiftcode\ (Section~\ref{sec:val_swift}), and computational cost (Section~\ref{sec:val_cost}). Section~\ref{sec:discussion} discusses implications and limitations, Section~\ref{sec:conclusions} summarizes our findings, and Appendix~\ref{app:vorticity} derives the Eulerian vorticity and Kelvin circulation cancellation.
+
+% ============================================================================
+\section{Compressible Two-Fluid Lagrangian Perturbation Theory}
+\label{sec:theory}
+
+\subsection{Governing equations and spatially varying sound speed}
+\label{sec:gov_eqs}
+
+We consider a two-component non-relativistic cosmic fluid of cold dark matter ($\alpha = \mathrm{c}$, mass fraction $f_{\mathrm{c}} = \Omega_{\mathrm{c}}/\Omega_{\mathrm{cb}}$) and compressible baryonic gas ($\alpha = \mathrm{b}$, mass fraction $f_{\mathrm{b}} = \Omega_{\mathrm{b}}/\Omega_{\mathrm{cb}}$, $f_{\mathrm{b}} + f_{\mathrm{c}} = 1$, $\Omega_{\mathrm{cb}} = \Omega_{\mathrm{b}} + \Omega_{\mathrm{c}}$) evolving after baryon kinematic decoupling ($a \ge a_{\mathrm{dec}} \equiv (1 + z_{\mathrm{dec}})^{-1}$) in a smooth FLRW background with scale factor $a(\tau)$, conformal time $\dd\tau = c\,\dd t / a$ (in Mpc), and conformal Hubble rate $\calH(\tau) = a H(\tau)/c$, where $H(\tau)$ includes radiation ($\Omega_{\mathrm{r}}$) and dark energy ($\Omega_{\Lambda}$).
+
+To treat both cosmological boxes ($L \gg 10\,\mathrm{Mpc}$, where $\Vbc = \bvec{0}$ and relative velocity modes $\tbc(\kvec)$ are resolved inside the box) and small-scale patches ($L \lesssim 5\,h^{-1}\,\mathrm{Mpc}$) subject to a coherent supersonic bulk relative velocity $\Vbc(\tau) = \Vbc(\tau_{\mathrm{start}})\,\sigma_{v_{\mathrm{bc}}}(\tau)/\sigma_{v_{\mathrm{bc}}}(\tau_{\mathrm{start}})$, we work in the volume-averaged baryon+CDM CoM frame. Decomposing the dimensionless peculiar velocity $\uvec_\alpha(\xvec, \tau) \equiv \vvec_\alpha(\xvec, \tau)/c = \bar{\uvec}_\alpha(\tau) + \tilde{\uvec}_\alpha(\xvec, \tau)$ with momentum-conserving drift
+\begin{equation}
+\bar{\uvec}_{\mathrm{b}}(\tau) = +f_{\mathrm{c}}\,\frac{\Vbc(\tau)}{c}, \qquad
+\bar{\uvec}_{\mathrm{c}}(\tau) = -f_{\mathrm{b}}\,\frac{\Vbc(\tau)}{c},
+\label{eq:com_drift}
+\end{equation}
+such that $f_{\mathrm{c}}\bar{\uvec}_{\mathrm{c}} + f_{\mathrm{b}}\bar{\uvec}_{\mathrm{b}} = \bvec{0}$, we define the convective conformal derivative $\calD_{\tau,\alpha} \equiv \partial_\tau + \bar{\uvec}_\alpha(\tau)\cdot\nabla_{\xvec}$. For $z \lesssim 500$ the relative velocity free-streams as $\Vbc \propto a^{-1}$. Immediately after $z_{\mathrm{dec}}$, however, residual Thomson drag slows its decay: for \citet{Planck2018} parameters ($z_{\mathrm{dec}} = 1059.98$), \classcode\ gives $\sigma_{v_{\mathrm{bc}}}(z_{\mathrm{dec}}) = 29.29\,\mathrm{km\,s^{-1}}$ and $\sigma_{v_{\mathrm{bc}}}(z=99) = 3.104\,\mathrm{km\,s^{-1}}$, which is $12.5$ per cent larger than the naive $a^{-1}$ extrapolation ($2.760\,\mathrm{km\,s^{-1}}$). We therefore anchor $\Vbc$ on $\sigma_{v_{\mathrm{bc}}}(z_{\mathrm{start}})$ and follow \classcode's $\sigma_{v_{\mathrm{bc}}}(\tau)$ profile back to $z_{\mathrm{dec}}$. The nonlinear Euler--Poisson equations for density contrasts $\delta_\alpha(\xvec, \tau)$ and velocity fluctuations $\tilde{\uvec}_\alpha(\xvec, \tau)$ are
+\begin{align}
+&\calD_{\tau,\alpha}\delta_\alpha + \nabla_{\xvec}\cdot\big[(1 + \delta_\alpha)\tilde{\uvec}_\alpha\big] = 0, \label{eq:cont_eul}\\
+&\big(\calD_{\tau,\mathrm{c}} + \calH\big)\tilde{\uvec}_{\mathrm{c}} + (\tilde{\uvec}_{\mathrm{c}}\cdot\nabla_{\xvec})\tilde{\uvec}_{\mathrm{c}} = -\nabla_{\xvec}\Phi, \label{eq:euler_c}\\
+&\big(\calD_{\tau,\mathrm{b}} + \calH\big)\tilde{\uvec}_{\mathrm{b}} + (\tilde{\uvec}_{\mathrm{b}}\cdot\nabla_{\xvec})\tilde{\uvec}_{\mathrm{b}} = -\nabla_{\xvec}\Phi - \frac{\nabla_{\xvec} P_{\mathrm{b}}}{c^2\rho_{\mathrm{b}}} + \bvec{\mathcal{F}}_{\gamma\mathrm{b}}, \label{eq:euler_b}\\
+&\nabla_{\xvec}^2 \Phi = \beta(\tau)\,\big(f_{\mathrm{c}}\delta_{\mathrm{c}} + f_{\mathrm{b}}\delta_{\mathrm{b}}\big), \qquad \beta(\tau) \equiv \frac{3\Omega_{\mathrm{cb}}H_0^2}{2 c^2 a(\tau)}, \label{eq:poisson}
+\end{align}
+where $\bvec{\mathcal{F}}_{\gamma\mathrm{b}} = -R_{\gamma\mathrm{b}}(\tau)\dot{\kappa}(\tau)(\tilde{\uvec}_{\mathrm{b}} - \uvec_\gamma)$ represents post-drag Thomson momentum exchange with $R_{\gamma\mathrm{b}} = 4\bar{\rho}_\gamma/(3\bar{\rho}_{\mathrm{b}})$ and $\dot{\kappa} = a n_e \sigma_{\mathrm{T}}$.
+
+For an ideal monatomic gas ($\gamma = 5/3$) of hydrogen, neutral helium ($Y_{\mathrm{He}}$, number ratio $f_{\mathrm{He}} = Y_{\mathrm{He}}/[4(1 - Y_{\mathrm{He}})]$), and free electrons of fraction $x_e \equiv n_e / n_{\mathrm{H}}$, the mean molecular weight is $\mu(\xvec, \tau) = (1 + 4 f_{\mathrm{He}}) / [1 + f_{\mathrm{He}} + x_e(\xvec, \tau)]$. Writing $T_{\mathrm{b}}(\xvec, \tau) = \bar{T}_{\mathrm{b}}(\tau)[1 + \delta_T(\xvec, \tau)]$ and $x_e(\xvec, \tau) = \bar{x}_e(\tau)[1 + \delta_{x_e}(\xvec, \tau)]$, the local isothermal sound speed squared (in units of $c^2$) is
+\begin{equation}
+w_{\mathrm{b}}(\xvec, \tau) \equiv \frac{\ciso^2(\xvec, \tau)}{c^2} = \frac{k_{\mathrm{B}} T_{\mathrm{b}}(\xvec, \tau)}{\mu(\xvec, \tau) m_{\mathrm{H}} c^2} = \bar{w}_{\mathrm{b}}(\tau)\,\big[1 + \delta_{c^2}(\xvec, \tau)\big],
+\label{eq:wb_spatial}
+\end{equation}
+with dimensionless sound-speed-squared fluctuation
+\begin{equation}
+\delta_{c^2} = \delta_T + \delta_{\mu^{-1}} + \delta_T\,\delta_{\mu^{-1}}, \qquad
+\delta_{\mu^{-1}} \equiv \frac{\bar{x}_e(\tau)}{1 + f_{\mathrm{He}} + \bar{x}_e(\tau)}\,\delta_{x_e}.
+\label{eq:delta_cs2}
+\end{equation}
+Thus $P_{\mathrm{b}}/c^2 = \bar{\rho}_{\mathrm{b}}\bar{w}_{\mathrm{b}}(\tau)(1 + \delta_{\mathrm{b}})(1 + \delta_{c^2})$, and each fluid element carries specific internal energy $u_{\mathrm{int}}(\xvec, \tau) = c^2 \bar{w}_{\mathrm{b}}(\tau)(1 + \delta_{c^2})/(\gamma - 1)$ and local adiabatic sound speed
+\begin{equation}
+\cs(\xvec, \tau) = \sqrt{\gamma(\gamma - 1)u_{\mathrm{int}}(\xvec, \tau)} = \bar{c}_{s,\mathrm{ad}}(\tau)\sqrt{1 + \delta_{c^2}(\xvec, \tau)}.
+\label{eq:local_cs}
+\end{equation}
+
+Along a baryon fluid trajectory ($\dd/\dd\tau_{\mathrm{b}} \equiv \calD_{\tau,\mathrm{b}} + \tilde{\uvec}_{\mathrm{b}}\cdot\nabla_{\xvec}$), the first law of thermodynamics with Compton energy exchange and post-recombination Case-B hydrogen freeze-out \citep{Pequignot1991,Lewis2007,AliHaimoud2014} gives
+\begin{align}
+\frac{\dd\ln(1 + \delta_T)}{\dd\tau_{\mathrm{b}}} &= \frac{2}{3}\frac{\dd\ln(1 + \delta_{\mathrm{b}})}{\dd\tau_{\mathrm{b}}} + \frac{\dd\ln\bar{\mu}}{\dd\tau}\delta_{\mu^{-1}} \nonumber\\
+&\, + \tilde{\Gamma}_{\mathrm{C}}(\tau)\!\left[\frac{(1 + \delta_{x_e}^{\mathrm{eff}})(1 + \delta_{T_\gamma})}{1 + \delta_T} - \frac{\bar{T}_{\mathrm{b}}}{\bar{T}_\gamma}\big(\delta_{x_e}^{\mathrm{eff}} + \delta_{\mathrm{R}}\big) - 1\right], \label{eq:thermo_exact}
+\end{align}
+after subtracting the background thermal evolution $\dd\ln\bar{T}_{\mathrm{b}}/\dd\tau + 2\calH = \tilde{\Gamma}_{\mathrm{C}}(\bar{T}_\gamma - \bar{T}_{\mathrm{b}})/\bar{T}_{\mathrm{b}}$, where $\delta_{T_\gamma} = \frac{1}{4}\delta_\gamma$, $\delta_{x_e}^{\mathrm{eff}} = [(1 + f_{\mathrm{He}})/(1 + f_{\mathrm{He}} + \bar{x}_e)]\delta_{x_e}$, and the conformal Compton rate is
+\begin{equation}
+\tilde{\Gamma}_{\mathrm{C}}(\tau) = \frac{a(\tau)}{c}\,\frac{8\sigma_{\mathrm{T}} a_{\mathrm{rad}} \bar{T}_\gamma^4(\tau)\,\bar{x}_e(\tau)}{3[1 + f_{\mathrm{He}} + \bar{x}_e(\tau)] m_e c}\,\frac{\bar{T}_\gamma(\tau)}{\bar{T}_{\mathrm{b}}(\tau)}.
+\label{eq:compton_rate}
+\end{equation}
+At linear order, the ionization perturbation obeys $\calD_{\tau,\mathrm{b}}\delta_{x_e} = -(a\alpha_{\mathrm{B}}\bar{n}_{\mathrm{H}}\bar{x}_e / c)(\delta_{\alpha_{\mathrm{B}}} + \delta_{x_e} + \delta_{\mathrm{b}})$, where $\alpha_{\mathrm{B}}(T_{\mathrm{b}})$ is the \citet{Pequignot1991} Case-B recombination coefficient with $\delta_{\alpha_{\mathrm{B}}} = (\dd\ln\alpha_{\mathrm{B}}/\dd\ln\bar{T}_{\mathrm{b}})\delta_T$. Because $\bar{x}_e/(1 + f_{\mathrm{He}} + \bar{x}_e) \sim 2\times 10^{-4}$ for $z \lesssim 200$, $\delta_{x_e}$ acts primarily by modulating the Compton heating rate during $200 \lesssim z \lesssim 1060$, modifying $\delta_T$ by $\sim 5\text{--}10$ per cent \citep{Lewis2007}; direct molecular-weight terms $\delta_{\mu^{-1}}^{(1)}$ and $\delta_T^{(1,2)}\delta_{\mu^{-1}}^{(1)}$ are retained while higher-order $\delta_{x_e}^{(2,3)}$ and the $(\dd\ln\bar{\mu}/\dd\tau)\delta_{\mu^{-1}}$ drift ($\lesssim 10^{-7}$) are omitted.
+
+% ----------------------------------------------------------------------------
+\subsection{Lagrangian mapping and Jeans-filtered Wronskian mass separation}
+\label{sec:lagrangian_wronskian}
+
+For each species $\alpha \in \{\mathrm{c}, \mathrm{b}\}$, let $\qvec$ denote its Lagrangian coordinate in the CoM frame such that $\xvec_\alpha(\qvec, \tau) = \qvec + \Psivec_\alpha(\qvec, \tau)$ and $\tilde{\uvec}_\alpha(\xvec_\alpha(\qvec, \tau), \tau) = \calD_{\tau,\alpha}\Psivec_\alpha(\qvec, \tau)$.\footnote{Acting on fixed Lagrangian coordinate $\qvec$, $\calD_{\tau,\alpha}$ has Fourier representation $\partial_\tau + \ii(\kvec\cdot\bar{\uvec}_\alpha(\tau))$, resumming bulk streaming advection across the periodic domain to all orders in $\kvec\cdot\int\bar{\uvec}_\alpha\,\dd\tau$.} Allowing an optional time-independent Lagrangian mass perturbation $\delta_\alpha^{\mathrm{mass}}(\qvec) = c_\alpha \dbc^{\mathrm{mass}}(\qvec)$ with $c_{\mathrm{b}} = +f_{\mathrm{c}}$ and $c_{\mathrm{c}} = -f_{\mathrm{b}}$ (so $f_{\mathrm{c}}\delta_{\mathrm{c}}^{\mathrm{mass}} + f_{\mathrm{b}}\delta_{\mathrm{b}}^{\mathrm{mass}} = 0$), mass conservation reads
+\begin{equation}
+1 + \delta_\alpha\big(\xvec_\alpha(\qvec, \tau), \tau\big) = \frac{1 + c_\alpha \dbc^{\mathrm{mass}}(\qvec)}{J_\alpha(\qvec, \tau)}, \qquad
+J_\alpha \equiv \det\big(\delta_{ij} + \Psi_{\alpha\,i,j}\big),
+\label{eq:mass_cons}
+\end{equation}
+where commas denote $\partial/\partial q_j$.
+
+On super-Jeans/BAO scales ($k \ll k_{\mathrm{J}}$), absorbing the constant post-recombination compensated mode into $\dbc^{\mathrm{mass}}$ prevents unequal constant displacements $\Psivec_{\mathrm{b}} \neq \Psivec_{\mathrm{c}}$ on dual Bravais lattices from exciting spurious $a^{1/2}$ discreteness growth \citep{Angulo2013,Hahn2021}. Near and above the filtering scale \citep[$k_{\mathrm{F}}(z=99) = 516.1\,h\,\mathrm{Mpc}^{-1}$;][]{Gnedin1998}, however, $\dbc$ is not a primordial constant mode: thermal pressure resists infall, so gas particles should sit at Jeans-smoothed positions with nearly uniform masses. Because post-decoupling Thomson drag does not vanish instantaneously at $z_{\mathrm{dec}}$, applying a free-streaming Wronskian projection at $z_{\mathrm{dec}}$ misses the asymptotic constant mode by 7--35 per cent on BAO scales, whereas applying it at $z_{\mathrm{start}}$ recovers $\dbc(k, z=0)$ to $0.05$ per cent for $k \le 2\,\mathrm{Mpc}^{-1}$. On intermediate scales ($k \gtrsim 50\,h\,\mathrm{Mpc}^{-1}$), linear pressure already induces a growing-mode deficit $\delta_{\mathrm{b}} - \delta_{\mathrm{c}} \simeq -(k/k_{\mathrm{F}})^2\delta_{\mathrm{c}}(a_{\mathrm{start}})$, which the Wronskian combination amplifies to $-(k/k_{\mathrm{W}})^2\delta_{\mathrm{c}}(a_{\mathrm{start}})$, where $k_{\mathrm{W}}^{-2}(a_{\mathrm{start}}) = \int_{a_{\mathrm{dec}}}^{a_{\mathrm{start}}}[c_{\mathrm{b}}^2/(a H)][D_+(a)/D_+(a_{\mathrm{start}})][\int_a^{a_{\mathrm{start}}}\dd a'/(a'^3 H) + a_{\mathrm{start}}^{-1}\int_{\tau_{\mathrm{start}}}^{\tau_0}(a_{\mathrm{start}}/a)\,\dd\tau']\,\dd a$. Equating this growing pressure leak to the post-decoupling constant scale $[D_+(a_{\mathrm{dec}})/D_+(a_{\mathrm{start}})]\delta_{\mathrm{c}}(a_{\mathrm{start}})$ defines the parameter-free crossover wavenumber $k_{\mathrm{mass}}(a_{\mathrm{start}}) = \sqrt{D_+(a_{\mathrm{dec}})/D_+(a_{\mathrm{start}})}\,k_{\mathrm{W}}(a_{\mathrm{start}})$ ($98.8\,h\,\mathrm{Mpc}^{-1}$ at $z_{\mathrm{start}} = 99$), and a Gaussian filter gives
+\begin{align}
+\dbc^{\mathrm{mass}}(k) &= \exp\!\Big[-\big(k / k_{\mathrm{mass}}(a_{\mathrm{start}})\big)^2\Big] \nonumber\\
+&\quad\times \left[\dbc(k, \tau_{\mathrm{start}}) - \tbc^{\mathrm{Newt}}(k, \tau_{\mathrm{start}})\int_{\tau_{\mathrm{start}}}^{\tau_0}\frac{a_{\mathrm{start}}}{a(\tau')}\,\dd\tau'\right].
+\label{eq:wronskian_mass}
+\end{align}
+On BAO scales ($k \le 0.5\,h\,\mathrm{Mpc}^{-1}$), $1 - \exp[-(k/k_{\mathrm{mass}})^2] < 3\times 10^{-5}$; for $k \gtrsim k_{\mathrm{mass}}$, the Gaussian suppresses the $\propto k^2\delta_{\mathrm{c}}$ pressure tail so the baryon mass rms saturates with resolution ($\sigma_{m_{\mathrm{b}}}/\bar{m}_{\mathrm{b}} = 2.44$ per cent and $m_{\mathrm{b},\min}/\bar{m}_{\mathrm{b}} = +0.906$ from $32^3$ to $128^3$ in $L = 1\,h^{-1}\,\mathrm{Mpc}$ at $z = 99$, compared with $4.99$ per cent for an unfiltered $k_{\mathrm{J}}$ Lorentzian). Because the 1LPT displacement divergence is $D_\alpha^{(1)}(\kvec, \tau) \equiv \nabla_{\qvec}\cdot\Psivec_\alpha^{(1)} = -[\delta_\alpha^{(1)}(\kvec, \tau) - c_\alpha\dbc^{\mathrm{mass}}(\kvec)]$, the linear density $\delta_\alpha^{(1)} = c_\alpha\dbc^{\mathrm{mass}} - D_\alpha^{(1)}$ is independent of the filter shape at every $k$. For glass loads or coherent streaming runs (\texttt{DoStreamingVelocity = yes}), \monofonic\ defaults to $\dbc^{\mathrm{mass}} = 0$ so gas particles have equal masses.
+
+% ----------------------------------------------------------------------------
+\subsection{First-order compressible moving-background LPT}
+\label{sec:1lpt}
+
+Using $x \equiv \ln a$ ($\dd/\dd\tau = \calH\,\dd/\dd x$) and dimensionless convective velocity divergence $u_\alpha(k, \mu, x) \equiv \theta_\alpha^{\mathrm{Newt}}(k, \mu, x)/\calH(x)$ with direction cosine $\mu \equiv \hat{\kvec}\cdot\hat{\bvec{V}}_{\mathrm{bc}}$, linear evolution from $x_{\mathrm{dec}} = \ln a_{\mathrm{dec}}$ to $x_{\mathrm{start}} = \ln a_{\mathrm{start}}$ forms a six-state ODE system for $\mathbf{Y}^{(1)} = [\delta_{\mathrm{c}}^{(1)},\, u_{\mathrm{c}}^{(1)},\, \delta_{\mathrm{b}}^{(1)},\, u_{\mathrm{b}}^{(1)},\, \delta_T^{(1)},\, \delta_{x_e}^{(1)}]^{\mathrm{T}}$:
+\begin{align}
+\frac{\dd\delta_\alpha^{(1)}}{\dd x} &= -\ii\hat{v}_\alpha\, \delta_\alpha^{(1)} - u_\alpha^{(1)}, \qquad
+\hat{v}_\alpha(k, \mu, x) \equiv \frac{k\,\mu\,c_\alpha|\Vbc(x)|}{c\,\calH(x)}, \label{eq:1lpt_cont}\\
+\frac{\dd u_{\mathrm{c}}^{(1)}}{\dd x} &= -\big(2 + \tfrac{\dd\ln H}{\dd x} + \ii\hat{v}_{\mathrm{c}}\big)u_{\mathrm{c}}^{(1)} - \Omega_{\mathrm{fac}}(x)\big(f_{\mathrm{c}}\delta_{\mathrm{c}}^{(1)} + f_{\mathrm{b}}\delta_{\mathrm{b}}^{(1)}\big), \label{eq:1lpt_uc}\\
+\frac{\dd u_{\mathrm{b}}^{(1)}}{\dd x} &= -\big(2 + \tfrac{\dd\ln H}{\dd x} + \gamma_{\gamma\mathrm{b}} + \ii\hat{v}_{\mathrm{b}}\big)u_{\mathrm{b}}^{(1)} - \Omega_{\mathrm{fac}}\big(f_{\mathrm{c}}\delta_{\mathrm{c}}^{(1)} + f_{\mathrm{b}}\delta_{\mathrm{b}}^{(1)}\big) \nonumber\\
+&\quad + \frac{k^2\bar{w}_{\mathrm{b}}}{\calH^2}\Big(\delta_{\mathrm{b}}^{(1)} + \delta_T^{(1)} + \delta_{\mu^{-1}}^{(1)}\Big) + \gamma_{\gamma\mathrm{b}}\,u_\gamma^{(1)}, \label{eq:1lpt_ub}\\
+\frac{\dd\delta_T^{(1)}}{\dd x} &= -\frac{2}{3}u_{\mathrm{b}}^{(1)} - \big(\ii\hat{v}_{\mathrm{b}} + \hat{\Gamma}_{\mathrm{C}}\tfrac{\bar{T}_\gamma}{\bar{T}_{\mathrm{b}}}\big)\delta_T^{(1)} \nonumber\\
+&\quad - \hat{\Gamma}_{\mathrm{C}}\!\left[\Big(1 - \frac{\bar{T}_\gamma}{\bar{T}_{\mathrm{b}}}\Big)\!\big(\delta_\gamma^{(1)} + \delta_{x_e}^{\mathrm{eff}}\big) - \frac{\bar{T}_\gamma}{4\bar{T}_{\mathrm{b}}}\delta_\gamma^{(1)}\right], \label{eq:1lpt_dT}\\
+\frac{\dd\delta_{x_e}^{(1)}}{\dd x} &= -\ii\hat{v}_{\mathrm{b}}\,\delta_{x_e}^{(1)} - \hat{\Gamma}_{\mathrm{rec}}\!\left(\frac{\dd\ln\alpha_{\mathrm{B}}}{\dd\ln\bar{T}_{\mathrm{b}}}\delta_T^{(1)} + \delta_{x_e}^{(1)} + \delta_{\mathrm{b}}^{(1)}\right), \label{eq:1lpt_dxe}
+\end{align}
+where $\Omega_{\mathrm{fac}}(x) = \beta(x)/\calH^2(x) = \frac{3}{2}\Omega_{\mathrm{cb}}H_0^2/[a^3 H^2(a)]$, $\gamma_{\gamma\mathrm{b}} = R_{\gamma\mathrm{b}}\dot{\kappa}/\calH$, $\hat{\Gamma}_{\mathrm{C}} = (c\tilde{\Gamma}_{\mathrm{C}}/\calH)(\bar{T}_{\mathrm{b}}/\bar{T}_\gamma)$, and $\hat{\Gamma}_{\mathrm{rec}} = a\alpha_{\mathrm{B}}\bar{n}_{\mathrm{H}}\bar{x}_e/(c\calH)$. At $x_{\mathrm{dec}}$, $(\delta_{\mathrm{c}}, u_{\mathrm{c}}, \delta_{\mathrm{b}}, u_{\mathrm{b}})$ are initialized from \classcode's relativistic transfer functions (synchronous-gauge densities with velocity divergences transformed to conformal Newtonian gauge, \citealt[equation~27b]{Ma1995}), $\delta_{x_e}^{(1)}(x_{\mathrm{dec}}) = 0$, and $\delta_T^{(1)}(x_{\mathrm{dec}}) = (\frac{5}{4} - \bar{T}_{\mathrm{b}}/\bar{T}_\gamma)\delta_\gamma^{(1)} - \frac{2}{3}u_{\mathrm{b}}^{(1)}/(\hat{\Gamma}_{\mathrm{C}}\bar{T}_\gamma/\bar{T}_{\mathrm{b}})$. To retain relativistic metric perturbations on super-horizon scales ($k \lesssim \calH$) in large boxes, we simultaneously integrate the 4-state $\Vbc = \bvec{0}$ barotropic reference system (replacing $\bar{w}_{\mathrm{b}}(\delta_{\mathrm{b}} + \delta_{c^2})$ with \classcode's $\bar{c}_{\mathrm{b}}^2\delta_{\mathrm{b}}$) from the same initial state and add $\mathbf{Y}_{\classcode}(x_{\mathrm{start}}) - \mathbf{Y}_{\mathrm{baro}}(x_{\mathrm{start}})$ at $x_{\mathrm{start}}$ (quadrature tables at intermediate $x_q < x_{\mathrm{start}}$ remain Newtonian). Consequently, the linear density and velocity transfer functions at $x_{\mathrm{start}}$ equal \classcode's barotropic transfer functions plus the non-barotropic thermal and streaming correction, so comparing particle $P_{\mathrm{c}}$ and $P_{\mathrm{b}}$ against barotropic \classcode\ tests the particle realization rather than the small-scale physics independently (Section~\ref{sec:validation}).
+
+At any epoch $x$, the 1LPT displacement potential $\Psivec_\alpha^{(1)} = +\nabla_{\qvec}\phi_\alpha^{(1)}$ and peculiar velocity potential $\tilde{\vvec}_\alpha^{(1)} = +\nabla_{\qvec}\psi_{v,\alpha}^{(1)}$ read
+\begin{align}
+\phi_\alpha^{(1)}(\kvec, x) &= \frac{\delta_\alpha^{(1)}(\kvec, x) - c_\alpha\dbc^{\mathrm{mass}}(k)}{k^2}, \nonumber\\
+\psi_{v,\alpha}^{(1)}(\kvec, x) &= \frac{a H_{\mathrm{phys}}(x)}{h}\,\frac{-u_\alpha^{(1)}(\kvec, x)}{k^2},
+\label{eq:1lpt_potentials}
+\end{align}
+with $k$ in $h\,\mathrm{Mpc}^{-1}$ and $H_{\mathrm{phys}}$ in $\mathrm{km\,s^{-1}\,Mpc^{-1}}$. When $\Vbc \neq \bvec{0}$, $\mathbf{Y}^{(1)}(k, -\mu, x) = [\mathbf{Y}^{(1)}(k, +\mu, x)]^*$ by Hermitian symmetry of equations~\eqref{eq:1lpt_cont}--\eqref{eq:1lpt_dxe}, yielding real configuration-space fields whose complex phases represent the downwind streaming offset between baryons and CDM.
+
+% ----------------------------------------------------------------------------
+\subsection{Second-order compressible LPT: sound-speed variations and vorticity}
+\label{sec:2lpt}
+
+At second order, a compressible two-fluid system with relative displacements and non-barotropic sound-speed gradients acquires both Lagrangian and Eulerian vorticity. Decomposing the second-order displacement via Helmholtz's theorem,
+\begin{equation}
+\Psivec_\alpha^{(2)}(\qvec, x) = \nabla_{\qvec}\phi_\alpha^{(2)}(\qvec, x) + \nabla_{\qvec} \times \Avec_\alpha^{(2)}(\qvec, x), \qquad \nabla_{\qvec}\cdot\Avec_\alpha^{(2)} = 0,
+\label{eq:helmholtz_2lpt}
+\end{equation}
+we write $D_\alpha^{(2)} \equiv \nabla_{\qvec}\cdot\Psivec_\alpha^{(2)} = \nabla_{\qvec}^2\phi_\alpha^{(2)}$ and $P_\alpha^{(2)} \equiv (\calD_{\tau,\alpha} D_\alpha^{(2)})/\calH$.
+
+Expanding mass conservation~\eqref{eq:mass_cons} in Eulerian Fourier space to second order gives the total matter overdensity
+\begin{align}
+\delta_{\mathrm{m}}(\xvec, x) &= -\partial_i\Psi_{\mathrm{m}\,i}^{(1)} - \partial_i\Psi_{\mathrm{m}\,i}^{(2)} + \frac{1}{2}\partial_i\partial_j\big(\Psi_{\mathrm{m}\,i}^{(1)}\Psi_{\mathrm{m}\,j}^{(1)}\big) \nonumber\\
+&\quad + \frac{1}{2}f_{\mathrm{b}}f_{\mathrm{c}}\,\partial_i\partial_j\big(\Psi_{\mathrm{bc}\,i}^{(1)}\Psi_{\mathrm{bc}\,j}^{(1)}\big) - f_{\mathrm{b}}f_{\mathrm{c}}\,\partial_i\big(\dbc^{\mathrm{mass}}\Psi_{\mathrm{bc}\,i}^{(1)}\big) + \mathcal{O}(3),
+\label{eq:delta_m_2nd}
+\end{align}
+where $\phi_{\mathrm{m}}^{(1)} = f_{\mathrm{c}}\phi_{\mathrm{c}}^{(1)} + f_{\mathrm{b}}\phi_{\mathrm{b}}^{(1)}$ and $\phi_{\mathrm{bc}}^{(1)} = \phi_{\mathrm{b}}^{(1)} - \phi_{\mathrm{c}}^{(1)}$. Pulling $-\nabla_{\xvec}\Phi(\xvec_\alpha(\qvec))$ back to $\xvec_\alpha = \qvec + \nabla\phi_{\mathrm{m}}^{(1)} + c_\alpha\nabla\phi_{\mathrm{bc}}^{(1)}$ yields the longitudinal gravitational source $S_{\mathrm{grav},\alpha}^{\parallel}/\calH^2$ and transverse curl source $\bvec{S}_{\mathrm{grav},\alpha}^{\perp}/\calH^2$:
+\begin{align}
+\frac{S_{\mathrm{grav},\alpha}^{\parallel}}{\calH^2} &= \Omega_{\mathrm{fac}}(x)\bigg[-\mu_2\big(\phi_{\mathrm{m}}^{(1)}\big) + c_\alpha\,\partial_i\big(\phi_{\mathrm{bc},j}^{(1)}\phi_{\mathrm{m},ji}^{(1)}\big) \nonumber\\
+&\quad - \frac{1}{2}f_{\mathrm{b}}f_{\mathrm{c}}\,\partial_i\partial_j\big(\phi_{\mathrm{bc},i}^{(1)}\phi_{\mathrm{bc},j}^{(1)}\big) + f_{\mathrm{b}}f_{\mathrm{c}}\,\partial_i\big(\dbc^{\mathrm{mass}}\phi_{\mathrm{bc},i}^{(1)}\big)\bigg], \label{eq:S_grav_long}\\
+\frac{S_{\mathrm{grav},\alpha\,i}^{\perp}}{\calH^2} &= c_\alpha\,\Omega_{\mathrm{fac}}(x)\,\nabla_{\qvec}^{-2}\Big(\varepsilon_{ikl}\,\partial_k\big[\phi_{\mathrm{bc},j}^{(1)}\phi_{\mathrm{m},jl}^{(1)}\big]\Big), \label{eq:S_grav_perp}
+\end{align}
+where $\mu_2(\phi) \equiv \frac{1}{2}[(\nabla^2\phi)^2 - \phi_{,ij}\phi_{,ij}]$. When $\phi_{\mathrm{bc}}^{(1)} = 0$ and $\dbc^{\mathrm{mass}} = 0$, equation~\eqref{eq:S_grav_long} reduces to single-fluid 2LPT and $\bvec{S}_{\mathrm{grav},\alpha}^{\perp} = \bvec{0}$.
+
+Pulling the Eulerian pressure gradient back via $(\mathbf{I} + \nabla_{\qvec}\Psivec_{\mathrm{b}})^{-\mathrm{T}}\nabla_{\qvec} = (\delta_{ij} - \phi_{\mathrm{b},ji}^{(1)})\partial_j + \mathcal{O}(2)$ and expanding $\delta_{\mathrm{b}}^{(2,\mathrm{L})} = -D_{\mathrm{b}}^{(2)} + \frac{1}{2}(\nabla^2\phi_{\mathrm{b}}^{(1)})^2 + \frac{1}{2}\phi_{\mathrm{b},kl}^{(1)}\phi_{\mathrm{b},kl}^{(1)} - \delta_{\mathrm{b}}^{\mathrm{mass}}\nabla^2\phi_{\mathrm{b}}^{(1)}$ separates the baryon pressure acceleration into an implicit linear operator on $(D_{\mathrm{b}}^{(2)}, \delta_T^{(2,\mathrm{L})})$ plus an explicit quadratic vector $\bvec{\mathcal{A}}_{\mathrm{press}}^{(2,\mathrm{quad})}/\calH^2 = -[\bar{w}_{\mathrm{b}}(x)/\calH_{h}^2(x)]\,\bvec{\mathcal{Q}}_{\mathrm{press}}^{(2)}(\qvec, x)$:
+\begin{align}
+\mathcal{Q}_{\mathrm{press},i}^{(2)}(\qvec, x) &= \big(\delta_{c^2}^{(1)} - \delta_{\mathrm{b}}^{(1)}\big)\,\partial_i\delta_{\mathrm{b}}^{(1)} - \phi_{\mathrm{b},ji}^{(1)}\,\partial_j\big(\delta_{\mathrm{b}}^{(1)} + \delta_{c^2}^{(1)}\big) \nonumber\\
+&\quad + \partial_i\!\Big[\tfrac{1}{2}\big(\nabla^2\phi_{\mathrm{b}}^{(1)}\big)^2 + \tfrac{1}{2}\phi_{\mathrm{b},kl}^{(1)}\phi_{\mathrm{b},kl}^{(1)} \nonumber\\
+&\qquad\quad - \delta_{\mathrm{b}}^{\mathrm{mass}}\nabla^2\phi_{\mathrm{b}}^{(1)} + \delta_T^{(1)}\delta_{\mu^{-1}}^{(1)}\Big].
+\label{eq:Q_press_vec}
+\end{align}
+Taking the curl eliminates all pure gradients and leaves two contributions to the baryon transverse source $\bvec{S}_{\mathrm{press}}^{\perp}/\calH^2$:
+\begin{align}
+\nabla_{\qvec}\times\!\left(-\frac{\bar{w}_{\mathrm{b}}}{\calH_h^2}\bvec{\mathcal{Q}}_{\mathrm{press}}^{(2)}\right) &= -\frac{\bar{w}_{\mathrm{b}}}{\calH_h^2}\Big[\nabla_{\qvec}\delta_{c^2}^{(1)}\times\nabla_{\qvec}\delta_{\mathrm{b}}^{(1)} \nonumber\\
+&\quad - \nabla_{\qvec}\phi_{\mathrm{b},j}^{(1)}\times\nabla_{\qvec}\partial_j\big(\delta_{\mathrm{b}}^{(1)} + \delta_{c^2}^{(1)}\big)\Big].
+\label{eq:baroclinic_curl}
+\end{align}
+The first term is the Biermann baroclinic torque $\nabla\rho_{\mathrm{b}} \times \nabla P_{\mathrm{b}} / \rho_{\mathrm{b}}^2 \propto -\bar{w}_{\mathrm{b}}\nabla\delta_{c^2}^{(1)} \times \nabla\delta_{\mathrm{b}}^{(1)}$ generated when Compton thermalization, perturbed recombination, or streaming misaligns iso-temperature and iso-density surfaces. The second term is the Lagrangian coordinate-pullback curl required so that Eulerian vorticity $\nabla_{\xvec}\times\vvec_{\mathrm{b}}$ vanishes in the barotropic limit ($\delta_{c^2} = 0$) despite scale-dependent Jeans growth rates (Appendix~\ref{app:vorticity}).
+
+Expanding equation~\eqref{eq:thermo_exact} to second order gives the heating source for $\delta_T^{(2,\mathrm{L})}$:
+\begin{align}
+\frac{S_T^{(2)}(\qvec, x)}{\calH(x)} &= \frac{2}{3}\phi_{\mathrm{b},ij}^{(1)}\tilde{\pi}_{\mathrm{b},ij}^{(1)} + \frac{2}{3}\delta_T^{(1)}\frac{\calD_{\tau,\mathrm{b}}\delta_{\mathrm{b}}^{(1)}}{\calH} \nonumber\\
+&\quad + \hat{\Gamma}_{\mathrm{C}}(x)\bigg[\delta_\Gamma^{(1)}\!\left(\frac{\bar{T}_\gamma}{4\bar{T}_{\mathrm{b}}}\delta_\gamma^{(1)} - \delta_T^{(1)}\right) \nonumber\\
+&\qquad + \Big(\frac{\bar{T}_\gamma}{\bar{T}_{\mathrm{b}}} - 1\Big)\delta_\gamma^{(1)}\!\left(\frac{3}{8}\delta_\gamma^{(1)} + \delta_{x_e}^{\mathrm{eff}}\right)\bigg],
+\label{eq:S_T_2nd}
+\end{align}
+where $\tilde{\pi}_{\mathrm{b}}^{(1)} \equiv (\calD_{\tau,\mathrm{b}}\phi_{\mathrm{b}}^{(1)})/\calH$ and $\delta_\Gamma^{(1)} \equiv \delta_\gamma^{(1)} + \delta_{x_e}^{\mathrm{eff}}$ (Lagrangian advection $\Psivec_{\mathrm{b}}^{(1)}\cdot\nabla\delta_\gamma^{(1)}$ of Silk-damped photon perturbations is omitted). Because Compton heating $\propto (T_\gamma - T_{\mathrm{b}})$ is linear in $T_{\mathrm{b}}$, no $(\delta_T^{(1)})^2$ term enters equation~\eqref{eq:S_T_2nd}. Combining equations~\eqref{eq:S_grav_long}, \eqref{eq:Q_press_vec}, and \eqref{eq:S_T_2nd}, the five-state 2LPT vector $\mathbf{Y}^{(2)}(\kvec, x) = [D_{\mathrm{c}}^{(2)},\, P_{\mathrm{c}}^{(2)},\, D_{\mathrm{b}}^{(2)},\, P_{\mathrm{b}}^{(2)},\, \delta_T^{(2,\mathrm{L})}]^{\mathrm{T}}$ obeys
+\begin{equation}
+\frac{\dd\mathbf{Y}^{(2)}(\kvec, x)}{\dd x} = \mathbf{A}_2(k, \mu, x)\,\mathbf{Y}^{(2)}(\kvec, x) + \mathbf{S}^{(2)}(\kvec, x),
+\label{eq:2lpt_5ode}
+\end{equation}
+with $\mathbf{S}^{(2)} = [0,\, S_{\mathrm{grav,c}}^{\parallel}/\calH^2,\, 0,\, (S_{\mathrm{grav,b}}^{\parallel} + \nabla_{\qvec}\cdot\bvec{\mathcal{A}}_{\mathrm{press}}^{(2,\mathrm{quad})})/\calH^2,\, S_T^{(2)}/\calH]^{\mathrm{T}}$ and $5\times 5$ matrix (writing $\kappa_{\mathrm{d}} \equiv 2 + \dd\ln H/\dd x$)
+\begin{equation}
+\resizebox{0.91\columnwidth}{!}{$\displaystyle
+\mathbf{A}_2 =
+\begin{pmatrix}
+-\ii\hat{v}_{\mathrm{c}} & 1 & 0 & 0 & 0 \\
+\Omega_{\mathrm{fac}} f_{\mathrm{c}} & -(\kappa_{\mathrm{d}} + \ii\hat{v}_{\mathrm{c}}) & \Omega_{\mathrm{fac}} f_{\mathrm{b}} & 0 & 0 \\
+0 & 0 & -\ii\hat{v}_{\mathrm{b}} & 1 & 0 \\
+\Omega_{\mathrm{fac}} f_{\mathrm{c}} & 0 & \Omega_{\mathrm{fac}} f_{\mathrm{b}} - \tfrac{k^2\bar{w}_{\mathrm{b}}}{\calH^2} & -(\kappa_{\mathrm{d}} + \ii\hat{v}_{\mathrm{b}}) & +\tfrac{k^2\bar{w}_{\mathrm{b}}}{\calH^2} \\
+0 & 0 & 0 & -\tfrac{2}{3} & -(\ii\hat{v}_{\mathrm{b}} + \hat{\Gamma}_{\mathrm{C}}\tfrac{\bar{T}_\gamma}{\bar{T}_{\mathrm{b}}})
+\end{pmatrix}$}.
+\label{eq:A2_matrix}
+\end{equation}
+Post-drag Thomson damping $-\gamma_{\gamma\mathrm{b}}P_{\mathrm{b}}^{(2)}$ is omitted from $\mathbf{A}_2$ by default (\texttt{DoBaryon2LPTDrag = no}) because second-order photon velocity perturbations $u_\gamma^{(2)}$ are not evolved and homogeneous drag against a stationary photon frame shifts BAO $D_{\mathrm{b}}^{(2)}$ by $0.5$ per cent. At $x_{\mathrm{dec}}$, CDM starts on its single-fluid growing mode $D_{\mathrm{c}}^{(2)}(x_{\mathrm{dec}}) = [E(a_{\mathrm{dec}})/D_+^2(a_{\mathrm{dec}})]\mu_2(\phi_{\mathrm{c}}^{(1)}(x_{\mathrm{dec}}))$, $P_{\mathrm{c}}^{(2)}(x_{\mathrm{dec}}) = [\dot{E}(a_{\mathrm{dec}})/(a_{\mathrm{dec}}H D_+^2)]\mu_2(\phi_{\mathrm{c}}^{(1)}(x_{\mathrm{dec}}))$, while tightly coupled baryons start at $D_{\mathrm{b}}^{(2)}(x_{\mathrm{dec}}) = P_{\mathrm{b}}^{(2)}(x_{\mathrm{dec}}) = \delta_T^{(2,\mathrm{L})}(x_{\mathrm{dec}}) = 0$ (\texttt{Baryon2LPTDecGrowingMode = yes} enables a baryon growing-mode boundary for cold-limit comparisons).
+
+% ----------------------------------------------------------------------------
+\subsection{Third-order compressible two-fluid LPT}
+\label{sec:3lpt}
+
+Extending the expansion $\Psivec_\alpha = \Psivec_\alpha^{(1)} + \Psivec_\alpha^{(2)} + \Psivec_\alpha^{(3)}$ with $\Psivec_\alpha^{(3)} = \nabla_{\qvec}\phi_\alpha^{(3)} + \nabla_{\qvec}\times\Avec_\alpha^{(3)}$ ($\nabla_{\qvec}\cdot\Avec_\alpha^{(3)} = 0$), the linear differential operator acting on the third-order perturbations is identical to that at second order. Thus $\mathbf{Y}^{(3)}(\kvec, x) = [D_{\mathrm{c}}^{(3)},\, P_{\mathrm{c}}^{(3)},\, D_{\mathrm{b}}^{(3)},\, P_{\mathrm{b}}^{(3)},\, \delta_T^{(3,\mathrm{L})}]^{\mathrm{T}}$ obeys
+\begin{equation}
+\frac{\dd\mathbf{Y}^{(3)}(\kvec, x)}{\dd x} = \mathbf{A}_2(k, \mu, x)\,\mathbf{Y}^{(3)}(\kvec, x) + \mathbf{S}^{(3)}(\kvec, x),
+\label{eq:3lpt_5ode}
+\end{equation}
+with $\mathbf{S}^{(3)} = [0,\, S_{\mathrm{grav,c}}^{(3,\parallel)}/\calH^2,\, 0,\, (S_{\mathrm{grav,b}}^{(3,\parallel)} + \nabla_{\qvec}\cdot\bvec{\mathcal{A}}_{\mathrm{press}}^{(3,\mathrm{NL})})/\calH^2,\, S_T^{(3)}/\calH]^{\mathrm{T}}$, while $\Avec_\alpha^{(3)}$ obeys $(\calD_{\tau,\alpha}^2 + \calH\calD_{\tau,\alpha})A_{\alpha,l}^{(3)} = \calH^2 S_{\alpha,l}^{(3,\perp)}$, reusing the 2LPT longitudinal and transverse Green's operators directly.
+
+\subsubsection{Two-fluid third-order gravitational sources}
+Expanding the distributional overdensity $1 + \delta_\alpha(\xvec) = \sum_{n\ge 0}\frac{(-1)^n}{n!}\partial_{i_1}\cdots\partial_{i_n}[(1 + \delta_\alpha^{\mathrm{mass}})\Psi_{\alpha,i_1}\cdots\Psi_{\alpha,i_n}]$ and pulling $-\nabla_{\xvec}\Phi(\qvec + \Psivec_\alpha)$ back to $\mathcal{O}(3)$, we define the inverse-Laplacian potentials
+\begin{align}
+\chi_{\mathrm{m}} &\equiv \nabla_{\qvec}^{-2}\mu_2\big(\phi_{\mathrm{m}}^{(1)}\big), \nonumber\\
+\delta\tilde{\phi}_{\mathrm{bc}}^{(2)} &\equiv \nabla_{\qvec}^{-2}\!\left[-\tfrac{1}{2}f_{\mathrm{b}}f_{\mathrm{c}}\,\partial_j\partial_k\big(\phi_{\mathrm{bc},j}^{(1)}\phi_{\mathrm{bc},k}^{(1)}\big) + f_{\mathrm{b}}f_{\mathrm{c}}\,\partial_j\big(\dbc^{\mathrm{mass}}\phi_{\mathrm{bc},j}^{(1)}\big)\right],
+\label{eq:3lpt_aux_pot}
+\end{align}
+and $\chi_{\mathrm{tot}} \equiv \chi_{\mathrm{m}} - \delta\tilde{\phi}_{\mathrm{bc}}^{(2)}$. Using $\nabla_{\qvec}\cdot\Psivec_{\mathrm{m}}^{(2)\perp} = 0$ to cancel third- and fourth-derivative single-fluid terms analytically gives the longitudinal gravitational source
+\begin{equation}
+\frac{S_{\mathrm{grav},\alpha}^{(3,\parallel)}}{\calH^2} = \Omega_{\mathrm{fac}}(x)\Big[\mathcal{B}^{(3)} + c_\alpha\,\partial_i V_{\mathrm{bc1},i} + c_\alpha^2\,\partial_i V_{\mathrm{bc2},i}\Big],
+\label{eq:S3_grav_long}
+\end{equation}
+where $\mu_3(\phi) = \det(\phi_{,ij})$, $\mu_2(A, B) = \frac{1}{2}[(\nabla^2 A)(\nabla^2 B) - A_{,ij}B_{,ij}]$, and
+\begin{align}
+\mathcal{B}^{(3)} &= -2\mu_3\big(\phi_{\mathrm{m}}^{(1)}\big) - 2\mu_2\big(\phi_{\mathrm{m}}^{(1)},\, \phi_{\mathrm{m}}^{(2)} - \chi_{\mathrm{m}}\big) + \partial_i\big(\phi_{\mathrm{m},j}^{(1)}\delta\tilde{\phi}_{\mathrm{bc},ij}^{(2)}\big) \nonumber\\
+&\quad + f_{\mathrm{b}}f_{\mathrm{c}}\,\partial_i\big(\dbc^{\mathrm{mass}}\Psi_{\mathrm{bc},i}^{(2)}\big) - f_{\mathrm{b}}f_{\mathrm{c}}\,\partial_i\partial_j\big(\phi_{\mathrm{bc},i}^{(1)}\Psi_{\mathrm{bc},j}^{(2)}\big) \nonumber\\
+&\quad - f_{\mathrm{b}}f_{\mathrm{c}}\,\partial_i\partial_j\!\Big[\dbc^{\mathrm{mass}}\phi_{\mathrm{bc},j}^{(1)}\big(\phi_{\mathrm{m},i}^{(1)} + \tfrac{f_{\mathrm{c}}-f_{\mathrm{b}}}{2}\phi_{\mathrm{bc},i}^{(1)}\big)\Big] \nonumber\\
+&\quad + \frac{1}{2}f_{\mathrm{b}}f_{\mathrm{c}}\,\partial_i\partial_j\partial_k\!\Big[\phi_{\mathrm{bc},j}^{(1)}\phi_{\mathrm{bc},k}^{(1)}\big(\phi_{\mathrm{m},i}^{(1)} + \tfrac{f_{\mathrm{c}}-f_{\mathrm{b}}}{3}\phi_{\mathrm{bc},i}^{(1)}\big)\Big], \label{eq:B3_grav}\\
+V_{\mathrm{bc1},i} &= \big(\Psi_{\mathrm{bc},j}^{(2)} - \phi_{\mathrm{bc},k}^{(1)}\phi_{\mathrm{m},kj}^{(1)}\big)\phi_{\mathrm{m},ij}^{(1)} + \phi_{\mathrm{bc},j}^{(1)}\big(\phi_{\mathrm{m}}^{(2)} - \chi_{\mathrm{tot}}\big)_{,ij}, \label{eq:Vbc1}\\
+V_{\mathrm{bc2},i} &= \frac{1}{2}\phi_{\mathrm{bc},j}^{(1)}\phi_{\mathrm{bc},k}^{(1)}\phi_{\mathrm{m},ijk}^{(1)}. \label{eq:Vbc2}
+\end{align}
+In Fourier space (matching $\nabla_{\qvec}\times\Psivec = -\nabla_{\qvec}^2\Avec \leftrightarrow +k^2\Avec$), the transverse gravitational source is
+\begin{align}
+S_{\mathrm{grav},\alpha,l}^{(3,\perp)}(\kvec) &= \frac{\Omega_{\mathrm{fac}}(x)}{k^2}\Big[\varepsilon_{ljk}\chi_{\mathrm{tot},jm}\phi_{\mathrm{m},km}^{(1)} + \big(\nabla_{\qvec}\times\bvec{V}_{\mathrm{m}\perp}\big)_l \nonumber\\
+&\quad + c_\alpha\big(\nabla_{\qvec}\times\bvec{V}_{\mathrm{bc1}}\big)_l + c_\alpha^2\big(\nabla_{\qvec}\times\bvec{V}_{\mathrm{bc2}}\big)_l\Big],
+\label{eq:S3_grav_perp}
+\end{align}
+with $V_{\mathrm{m}\perp,i} = \Psi_{\mathrm{m},j}^{(2)\perp}\phi_{\mathrm{m},ij}^{(1)}$ and $\Psivec_{\mathrm{m}}^{(2)\perp} = \nabla_{\qvec}\times(f_{\mathrm{c}}\Avec_{\mathrm{c}}^{(2)} + f_{\mathrm{b}}\Avec_{\mathrm{b}}^{(2)})$.
+
+\subsubsection{Third-order pressure, sound speed, and thermal sources}
+Using $(1+\delta_{\mathrm{b}})^{-1}\nabla_{\qvec}[(1+\delta_{\mathrm{b}})(1+\delta_{c^2})] = (1+\delta_{c^2})\nabla_{\qvec}\ln(1+\delta_{\mathrm{b}}) + \nabla_{\qvec}\delta_{c^2}$ with $\ln(1+\delta_{\mathrm{b}}) = \ln(1+\delta_{\mathrm{b}}^{\mathrm{mass}}) - \mathrm{tr}\ln(\mathbf{I}+\nabla_{\qvec}\Psivec_{\mathrm{b}})$ and $(\mathbf{I}+\nabla_{\qvec}\Psivec_{\mathrm{b}})^{-\mathrm{T}} = \mathbf{I} - (\nabla_{\qvec}\Psivec_{\mathrm{b}})^{\mathrm{T}} + [(\nabla_{\qvec}\Psivec_{\mathrm{b}})^{\mathrm{T}}]^2 + \mathcal{O}(3)$, the explicit third-order nonlinear pressure acceleration is $\bvec{\mathcal{A}}_{\mathrm{press}}^{(3,\mathrm{NL})}/\calH^2 = -[\bar{w}_{\mathrm{b}}(x)/\calH_h^2(x)]\,\bvec{\mathcal{Q}}_{\mathrm{press}}^{(3,\mathrm{NL})}$, where
+\begin{equation}
+\mathcal{Q}_{\mathrm{press},i}^{(3,\mathrm{NL})} = U_i^{(3,\mathrm{NL})} - \phi_{\mathrm{b},ji}^{(1)}U_j^{(2)} - \Psi_{\mathrm{b}\,j,i}^{(2)}U_j^{(1)} + \phi_{\mathrm{b},ki}^{(1)}\phi_{\mathrm{b},jk}^{(1)}U_j^{(1)},
+\label{eq:Q3_press}
+\end{equation}
+with $U_j^{(1)} = \partial_j(\delta_{\mathrm{b}}^{(1)} + \delta_{c^2}^{(1)})$, $L_{\mathrm{b}}^{(2)} = -D_{\mathrm{b}}^{(2)} + \frac{1}{2}\phi_{\mathrm{b},kl}^{(1)}\phi_{\mathrm{b},kl}^{(1)} - \frac{1}{2}(\delta_{\mathrm{b}}^{\mathrm{mass}})^2$, $\delta_{c^2}^{(2)} = \delta_T^{(2,\mathrm{L})} + \delta_T^{(1)}\delta_{\mu^{-1}}^{(1)}$, $U_j^{(2)} = \partial_j(L_{\mathrm{b}}^{(2)} + \delta_{c^2}^{(2)}) + \delta_{c^2}^{(1)}\partial_j\delta_{\mathrm{b}}^{(1)}$, and
+\begin{align}
+U_i^{(3,\mathrm{NL})} &= \partial_i\!\Big[\phi_{\mathrm{b},kl}^{(1)}\Psi_{\mathrm{b}\,k,l}^{(2)} - \tfrac{1}{3}\phi_{\mathrm{b},kl}^{(1)}\phi_{\mathrm{b},lm}^{(1)}\phi_{\mathrm{b},mk}^{(1)} \nonumber\\
+&\qquad + \tfrac{1}{3}(\delta_{\mathrm{b}}^{\mathrm{mass}})^3 + \delta_T^{(2,\mathrm{L})}\delta_{\mu^{-1}}^{(1)}\Big] + \delta_{c^2}^{(1)}\partial_i L_{\mathrm{b}}^{(2)} + \delta_{c^2}^{(2)}\partial_i\delta_{\mathrm{b}}^{(1)}.
+\label{eq:U3_press}
+\end{align}
+Both $\nabla_{\qvec}\cdot\bvec{\mathcal{A}}_{\mathrm{press}}^{(3,\mathrm{NL})}/\calH^2$ and $(\nabla_{\qvec}\times\bvec{\mathcal{A}}_{\mathrm{press}}^{(3,\mathrm{NL})})_l/(\calH^2 k^2)$ are included, and $\delta_T^{(3,\mathrm{L})} + \delta_T^{(2,\mathrm{L})}\delta_{\mu^{-1}}^{(1)}$ is added to $\delta_{c^2}(a_{\mathrm{start}})$. Expanding $\calD_{\tau,\mathrm{b}}\ln(1+\delta_{\mathrm{b}})/\calH = -\mathrm{tr}[(\mathbf{I}+\nabla_{\qvec}\Psivec_{\mathrm{b}})^{-1}(\calD_{\tau,\mathrm{b}}\nabla_{\qvec}\Psivec_{\mathrm{b}})/\calH]$ to third order yields
+\begin{align}
+\frac{S_T^{(3)}}{\calH} &= \frac{2}{3}\Big[\phi_{\mathrm{b},ij}^{(1)}\dot{\Psi}_{\mathrm{b}\,j,i}^{(2)} + \Psi_{\mathrm{b}\,i,j}^{(2)}\tilde{\pi}_{\mathrm{b},ji}^{(1)} - \phi_{\mathrm{b},ij}^{(1)}\phi_{\mathrm{b},jk}^{(1)}\tilde{\pi}_{\mathrm{b},ki}^{(1)} \nonumber\\
+&\quad + \delta_T^{(1)}\big(-P_{\mathrm{b}}^{(2)} + \phi_{\mathrm{b},ij}^{(1)}\tilde{\pi}_{\mathrm{b},ij}^{(1)}\big) + \delta_T^{(2,\mathrm{L})}\frac{\calD_{\tau,\mathrm{b}}\delta_{\mathrm{b}}^{(1)}}{\calH}\Big] \nonumber\\
+&\quad - \hat{\Gamma}_{\mathrm{C}}\big(\delta_\gamma^{(1)} + \delta_{x_e}^{\mathrm{eff}}\big)\delta_T^{(2,\mathrm{L})},
+\label{eq:S3_temp}
+\end{align}
+where $\dot{\Psi}_{\mathrm{b}\,j,i}^{(2)} \equiv (\calD_{\tau,\mathrm{b}}\Psi_{\mathrm{b}\,j,i}^{(2)})/\calH$, while cubic Silk-damped photon Compton terms $\mathcal{O}(\delta_\gamma^3, \delta_\gamma^2\delta_T)$ are omitted. At $x_{\mathrm{dec}}$, CDM is initialized on its single-fluid 3LPT growing mode $(F_a, F_a'/\calH)D_+^{-3}\mu_3(\phi_{\mathrm{c,dec}}) + (F_b, F_b'/\calH)D_+^{-3}\mu_2(\phi_{\mathrm{c,dec}}, \chi_{\mathrm{c,dec}})$ and transverse $(F_c, F_c'/\calH)D_+^{-3}(-\nabla^{-2}\varepsilon_{ljk}\chi_{\mathrm{c,dec},jm}\phi_{\mathrm{c,dec},km})$, with baryons initialized at zero.
+
+\subsubsection{Cold single-fluid reduction}
+Setting $\bar{w}_{\mathrm{b}} = 0$, $\phi_{\mathrm{b}}^{(1)} = \phi_{\mathrm{c}}^{(1)} = D_+(a)\varphi$, $\dbc^{\mathrm{mass}} = 0$, $\Vbc = \bvec{0}$, and \texttt{Baryon2LPTDecGrowingMode = yes} gives $\phi_{\mathrm{bc}}^{(1)} = 0$, $\Avec_{\mathrm{c,b}}^{(2)} = \bvec{0}$, $\phi_{\mathrm{m}}^{(2)} = E(a)\varphi_2$, and $\chi_{\mathrm{tot}} = D_+^2(a)\varphi_2$ with $\nabla^2\varphi_2 = \mu_2(\varphi)$. All relative, mass-perturbation, and pressure terms in equations~\eqref{eq:S3_grav_long}--\eqref{eq:S3_temp} vanish, leaving $S_{\mathrm{grav},\alpha}^{(3,\parallel)}/\calH^2 = \Omega_{\mathrm{fac}}[-2D_+^3\mu_3(\varphi) + 2(D_+^3 - E D_+)\mu_2(\varphi, \varphi_2)]$ and $S_{\mathrm{grav},\alpha,l}^{(3,\perp)} = \Omega_{\mathrm{fac}} D_+^3(\varepsilon_{ljk}\varphi_{2,jm}\varphi_{,km})/k^2$, which match standard single-fluid 3LPT growth ODEs for $(F_a, F_b, F_c)$ in sign and amplitude \citep{Michaux2021,Rampf2021}.
+
+% ============================================================================
+\section{Numerical Implementation in \textsc{monofonIC}}
+\label{sec:implementation}
+
+\subsection{Coupling to \textsc{class} and perturbed-recombination limitations}
+\label{sec:class_bugs}
+
+Our implementation extends the \texttt{CLASS} plugin in \monofonic\ (\texttt{src/plugins/transfer\_CLASS.cc}), linked against \classcode\ \texttt{v3.3.3} \citep{Blas2011}, and adds a thread-safe finite-temperature LPT solver (\texttt{include/baryon\_thermo\_lpt.hh}, \texttt{src/baryon\_thermo\_lpt.cc}). During setup, \classcode\ computes background expansion and Recfast/HyRec thermodynamics up to $z_{\max,\mathrm{pk}} = \max(z_{\mathrm{start}}, 1250)$ with \texttt{matter\_source\_in\_current\_gauge = yes} (avoiding duplicate $z_{\mathrm{target}} = 0$ calls and bounding the high-$k$ evaluation table via \texttt{ClassKmaxSafetyFactor}). Before releasing \classcode's memory, \monofonic\ extracts $z_{\mathrm{dec}} = z_{\mathrm{drag}}$ (\texttt{th\_.z\_d}), 512 log-$a$ background/thermodynamic spline nodes $(H, \bar{T}_{\mathrm{b}}, \bar{x}_e, \bar{w}_{\mathrm{b}}, \bar{c}_{\mathrm{b}}^2, \dot{\kappa}, R_{\gamma\mathrm{b}})$, transfer slices at $z_{\mathrm{dec}}$ and $z_{\mathrm{start}}$, and 512 photon and relative-velocity slices $(\delta_\gamma, \theta_\gamma^{\mathrm{Newt}})$ on $[a_{\mathrm{dec}}, a_{\mathrm{start}}]$ (increasing from 256 to 512 photon slices changes particle outputs by $\le 5\times 10^{-7}$).
+
+Inspecting \classcode\ \texttt{v3.3.3} (\texttt{source/perturbations.c}) shows two limitations in \classcode's internal \texttt{perturbed\_recombination = yes} option that prevent using it directly as a 3D IC table:
+\begin{enumerate}
+\item \textit{Omitted source-table writes:} Although \texttt{perturbations\_indices} allocates \texttt{index\_tp\_perturbed\_recombination\_delta\_temp} and \texttt{delta\_chi} (lines 1243--1244), \texttt{perturbations\_sources()} omits the \texttt{\_set\_source\_()} assignments, returning zero from \texttt{perturbations\_sources\_at\_tau}; only single-$k$ trajectory outputs (\texttt{k\_output\_values}, lines 8524--8525) populate \texttt{delta\_Tb} and \texttt{delta\_chi}.
+\item \textit{Stiff step-size failure at $k \ge 11\,\mathrm{Mpc}^{-1}$ ($16.3\,h\,\mathrm{Mpc}^{-1}$):} \classcode\ activates \texttt{delta\_temp} and \texttt{delta\_chi} as soon as tight coupling turns off (\texttt{tca\_off}), using a post-recombination Case-B sink that omits photoionization balancing. For $k \ge 11\,\mathrm{Mpc}^{-1}$, $k/\dot{\kappa}$ crosses \texttt{tca\_off} deep in the radiation era ($z \sim 10^5$), where extreme Compton stiffness ($\tilde{\Gamma}_{\mathrm{C}} \propto (1+z)^4$) drives \texttt{evolver\_ndf15} below its minimum step size and aborts execution.
+\end{enumerate}
+Running \classcode\ with \texttt{perturbed\_recombination = no} up to $z_{\mathrm{dec}}$ and integrating equations~\eqref{eq:1lpt_cont}--\eqref{eq:1lpt_dxe} forward from $z_{\mathrm{dec}} \simeq 1060$ (where photoionization is negligible) avoids both issues and remains stable to $k > 10^4\,\mathrm{Mpc}^{-1}$.
+
+\subsection{SDIRK4(3) integration and forward Green's-matrix quadrature}
+\label{sec:greens_quad}
+
+Evaluating $\mathbf{Y}^{(n)}(\kvec, x_{\mathrm{start}}) = \mathbf{G}(k,\mu; x_{\mathrm{start}}, x_{\mathrm{dec}})\mathbf{Y}^{(n)}(\kvec, x_{\mathrm{dec}}) + \int_{x_{\mathrm{dec}}}^{x_{\mathrm{start}}}\mathbf{G}(k,\mu; x_{\mathrm{start}}, x')\,\mathbf{S}^{(n)}(\kvec, x')\,\dd x'$ ($n = 2, 3$) on a $N_{\mathrm{grid}}^3$ mesh uses:
+\begin{enumerate}
+\item \textit{Forward fundamental-matrix propagation:} Instead of integrating the adjoint ODE backward from $x_{\mathrm{start}}$ to $x_{\mathrm{dec}}$, we integrate $\dd\mathbf{G}/\dd x = \mathbf{A}_2(k,\mu,x)\mathbf{G}$ forward across each sub-interval $[x_{q-1}, x_q]$ using the 5-stage, 4th-order stiffly accurate, L-stable singly-diagonally-implicit Runge--Kutta scheme SDIRK4(3) of \citet[section~IV.6, equation~6.18, $\gamma = 1/4$]{HairerWanner1996} and compose $\mathbf{G}(x_{\mathrm{start}}, x_q)$ backward by semigroup multiplication. When $\Vbc = \bvec{0}$, the ODEs and Green's tables are specialized to real \texttt{double} arithmetic rather than \texttt{std::complex<double>}, halving table memory and cutting isotropic precomputation on 32 threads to $0.10\text{--}0.19\,\mathrm{s}$.
+\item \textit{Gauss--Legendre quadrature in $s = \sqrt{a}$:} Because post-decoupling sources combine growing ($D_+^2 \propto a^2$), mixed ($D_+\Psi_{\mathrm{bc}} \propto a^{1/2}$), and decaying ($\Psi_{\mathrm{bc}}^2 \propto a^{-1}$) powers of $a$, mapping $N_q$ Gauss--Legendre nodes onto $s \in [\sqrt{a_{\mathrm{dec}}}, \sqrt{a_{\mathrm{start}}}]$ ($\dd x = 2\,\dd s/s$) yields rapid convergence at default $N_q = 8$ (Section~\ref{sec:val_physics_3lpt}). Under supersonic streaming, $N_\mu$ and $N_q$ scale automatically with $k_{\mathrm{Nyq}}\int_{\tau_{\mathrm{dec}}}^{\tau_{\mathrm{start}}}(|\Vbc|/c)\,\dd\tau$ (doubling the quadrature phase density when 3LPT is active so per-step Nyquist phase advance stays $\lesssim 0.33\,\mathrm{rad}$, configurable via \texttt{BaryonStreamingPhaseStep}).
+\end{enumerate}
+
+\subsection{Second-order state propagation for 3LPT and FFT optimizations}
+\label{sec:etd3_opt}
+
+Evaluating $\mathbf{S}^{(3)}(\kvec, x_q)$ requires the 2LPT state $(\mathbf{Y}^{(2)}, \Avec_{\mathrm{c,b}}^{(2)}, \dot{\Avec}_{\mathrm{c,b}}^{(2)})$ at every quadrature node $x_q$. Placing nested quadrature rules inside each node would require $\mathcal{O}(N_q^2)$ 3D convolutions, whereas storing full node histories requires $9 N_q$ grids. Instead, when \texttt{DoBaryon3LPT = yes} (default when \texttt{LPTorder = 3} and \texttt{DoBaryonFiniteTemp = yes}), \monofonic\ advances $\mathbf{Y}^{(2)}(\kvec, x)$ across consecutive nodes $x_{-1} = x_{\mathrm{dec}} < x_0 < \dots < x_{N_q-1}$ in the same single loop via exponential multistep propagation (\texttt{ETD3-a}):
+\begin{equation}
+\mathbf{Y}^{(2)}(x_q) = \mathbf{G}_{\mathrm{step}}(q)\,\mathbf{Y}^{(2)}(x_{q-1}) + \sum_{m=0}^{2}\mathbf{W}_m(q)\,\mathbf{S}^{(2)}(x_{q-2+m}),
+\label{eq:etd3a}
+\end{equation}
+where $\mathbf{G}_{\mathrm{step}}(q)$ ($5\times 5$) and $\mathbf{W}_m(q)$ ($5\times 3$ on the three forced rows) are precomputed via one SDIRK4(3) integration of an augmented $5\times 14$ matrix per sub-interval using quadratic Lagrange basis polynomials in scale factor $a$ on $(a_{q-2}, a_{q-1}, a_q)$ (linear in $a$ on $[a_{\mathrm{dec}}, a_0]$). Interpolating in $a$ rather than $\sqrt{a}$ matches the M\'esz\'aros growing-mode source $D_+^2(a) \approx (a + \frac{2}{3}a_{\mathrm{eq}})^2$ as a quadratic polynomial in $a$, giving $8.8\times 10^{-6}$ accuracy on $E(x_q)$ and $F_b(a_{\mathrm{start}})$ at $N_q = 8$ ($z_{\mathrm{start}} = 99$) while preserving L-stability on stiff Compton relaxation and requiring a fixed buffer of two prior source states independent of $N_q$.
+
+To minimize 3D FFT and memory overhead, 2LPT and 3LPT contractions share cached Orszag $3/2$-padded real-space gradient and Hessian tensors stored in lightweight \texttt{PaddedRealBuffer} arrays (avoiding per-grid duplicate MPI FFTW plans) managed by scoped RAII pools, coupled with a 256-bucket $\mathcal{O}(1)$ $\ln k$ table index. We also fixed a sign and MPI-transposition bug in upstream \monofonic's previously unused \texttt{convolve\_Gradient\_and\_Hessian} helper (\texttt{include/convolution.hh}). At $a_{\mathrm{start}}$, per-particle internal energies $u_{\mathrm{int}}(\qvec)$ and sound speeds $\cs(\qvec)$ are interpolated with sub-lattice phase shifts onto \texttt{sc}, \texttt{bcc}, \texttt{fcc}, \texttt{rsc}, \texttt{masked}, or \texttt{glass} loads and written to \swiftcode, \textsc{Gadget-HDF5}, \textsc{Arepo}, \texttt{generic}, and \texttt{grafic2} outputs. Background thermodynamics in \swiftcode\ ICs use \classcode's $\bar{T}_{\mathrm{b}}(z_{\mathrm{start}})$ and $\bar{\mu}(z_{\mathrm{start}})$ rather than the legacy power-law fit ($\bar{c}_{s,\mathrm{ad}} = 1.361$ vs.\ $1.378\,\mathrm{km\,s^{-1}}$ at $z=99$, a $2.5$ per cent difference in $\bar{w}_{\mathrm{b}}$, and $0.741$ vs.\ $0.689\,\mathrm{km\,s^{-1}}$ at $z=49$, a $15.6$ per cent difference in $\bar{w}_{\mathrm{b}}$).
+
+% ============================================================================
+\section{Validation and Dynamical Evolution}
+\label{sec:validation}
+
+We test the implementation in flat \citet{Planck2018} cosmology ($\Omega_{\mathrm{m}} = 0.30964$, $\Omega_{\mathrm{b}} = 0.04897$, $\Omega_\Lambda = 0.69036$, $h = 0.6766$, $n_s = 0.9665$, $A_s = 2.105\times 10^{-9}$, $T_{\mathrm{CMB}} = 2.7255\,\mathrm{K}$, $Y_{\mathrm{He}} = 0.2454$, $N_{\mathrm{ur}} = 3.046$), for which \classcode\ gives $z_{\mathrm{dec}} = 1059.98$, sound horizon $r_{\mathrm{d}}(z_{\mathrm{dec}}) = 51.02\,\mathrm{Mpc}$ (characteristic damping wavenumber $k_{\mathrm{D}} \equiv 2\pi/r_{\mathrm{d}} = 0.182\,h\,\mathrm{Mpc}^{-1}$), and $\bar{T}_{\mathrm{b}} = 165.01\,\mathrm{K}$, $\bar{x}_e = 2.72\times 10^{-4}$, $\bar{\mu} = 1.2253$, $\bar{c}_{s,\mathrm{ad}} = 1.361\,\mathrm{km\,s^{-1}}$, $k_{\mathrm{J}} = 500.7\,h\,\mathrm{Mpc}^{-1}$ at $z = 99$. Mode-amplitude fixing \citep[\texttt{DoFixing = yes}, \texttt{seed = 12345};][]{AnguloPontzen2016} is used throughout so deterministic Boltzmann spectra can be compared without cosmic variance. Particle density power spectra are measured from \swiftcode\ HDF5 files using $2\times$-oversampled interlaced Triangular-Shaped-Cloud (TSC) mass-weighted deposition with analytical $\mathrm{sinc}^3$ deconvolution \citep{Sefusatti2016}, compared against mode-averaged linear power in identical radial $k$-bins up to $k_{\mathrm{Nyq}}/2$ ($k_{\mathrm{Nyq}} = \pi N / L$). Throughout, we report the relative deviation of the baryon-to-CDM power ratio,
+\begin{equation}
+\Delta_{\mathrm{rel}}\big(P_{\mathrm{b}}/P_{\mathrm{c}}\big) \equiv \frac{[P_{\mathrm{b}}(k)/P_{\mathrm{c}}(k)]_{\mathrm{meas}}}{[P_{\mathrm{b}}(k)/P_{\mathrm{c}}(k)]_{\mathrm{ref}}} - 1,
+\label{eq:delta_rel_def}
+\end{equation}
+specifying whether the reference is \monofonic's finite-temperature linear solution ($\mathrm{ref} = \mathrm{FT}$) or barotropic \classcode\ ($\mathrm{ref} = \classcode$). All 25 automated CTests pass, and cold runs (\texttt{DoBaryonFiniteTemp = no}) remain bit-for-bit identical across 1LPT, 2LPT, and 3LPT to unmodified \monofonic.
+
+% ----------------------------------------------------------------------------
+\subsection{Realisation fidelity and Eulerian relative velocities}
+\label{sec:val_fidelity}
+
+\begin{table*}
+\centering
+\caption{Summary of \monofonic\ \swiftcode\ IC realization tests across nested boxes ($N = 128^3$ per species at $z_{\mathrm{start}} = 99$ plus $L = 64\,h^{-1}\,\mathrm{Mpc}$ at $z_{\mathrm{start}} = 49$). Columns give box size $L$, $z_{\mathrm{start}}$, configuration, baryon mass rms $\sigma_{m_{\mathrm{b}}}/\bar{m}_{\mathrm{b}}$ and minimum $m_{\mathrm{b},\min}/\bar{m}_{\mathrm{b}}$, mean and rms output adiabatic sound speed $\cs(\xvec)$, maximum relative error $\max_{k \le k_{\mathrm{Nyq}}/2}|\Delta_{\mathrm{rel}}(P_{\mathrm{b}}/P_{\mathrm{c}})|$ (equation~\ref{eq:delta_rel_def}) against \monofonic's finite-$T$ linear solution ($\mathrm{FT}$) and barotropic \classcode\ ($\classcode$), and maximum relative deviation of the shared-Eulerian-grid relative-velocity divergence power $P_{\theta_{\mathrm{bc}}}^{\mathrm{E}}$ from linear theory across $k \le k_{\mathrm{Nyq}}/2$.}
+\label{tab:ic_fidelity}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{rlcrcrcccc}
+\toprule
+$L\;[h^{-1}\mathrm{Mpc}]$ & Configuration & $z_{\mathrm{start}}$ & $\sigma_{m_{\mathrm{b}}}/\bar{m}_{\mathrm{b}}$ [\%] & $m_{\mathrm{b},\min}/\bar{m}_{\mathrm{b}}$ & $\bar{c}_s \pm \sigma_{c_s}\;[\mathrm{km\,s^{-1}}]$ & $\max|\Delta_{\mathrm{rel}}|_{\mathrm{FT}}$ [\%] & $\max|\Delta_{\mathrm{rel}}|_{\classcode}$ [\%] & $\max|\Delta_{\mathrm{rel}}(P_{\theta_{\mathrm{bc}}}^{\mathrm{E}})|$ [\%] \\
+\midrule
+$500$ & Finite-$T$ 3LPT (2LPT / 1LPT)        & $99$ & $0.77$  & $+0.961$ & $1.361 \pm 0.003$ & $0.41$ ($0.41 / 0.41$) & $0.40$ & $0.75$ ($0.75 / 0.74$) \\
+$500$ & Legacy 2LPT (\texttt{DoBaryonVrel = yes}) & $99$ & $0.63$  & $+0.968$ & $1.378 \pm 0.000$ & $1.93$                 & $1.93$ & $13.3$ \\
+$500$ & Legacy 2LPT (\texttt{DoBaryonVrel = no})  & $99$ & $0.77$  & $+0.961$ & $1.378 \pm 0.000$ & $30.2$                 & $30.2$ & $100.0$ \\
+$50$  & Finite-$T$ 3LPT (2LPT / 1LPT)        & $99$ & $1.79$  & $+0.907$ & $1.361 \pm 0.008$ & $0.20$ ($0.20 / 0.27$) & $0.20$ & $3.53$ ($3.07 / 9.33$) \\
+$50$  & Legacy 2LPT (\texttt{DoBaryonVrel = yes}) & $99$ & $1.46$  & $+0.924$ & $1.378 \pm 0.000$ & $1.22$                 & $1.22$ & $13.5$ \\
+$5$   & Finite-$T$ 3LPT (2LPT / 1LPT)        & $99$ & $2.69$  & $+0.869$ & $1.361 \pm 0.013$ & $0.56$ ($0.57 / 0.82$) & $0.56$ & $15.7$ ($11.4 / 56.4$) \\
+$5$   & Legacy 2LPT (\texttt{DoBaryonVrel = yes}) & $99$ & $3.22$  & $+0.842$ & $1.378 \pm 0.000$ & $61.7$                 & $61.8$ & $1855$ \\
+$1$   & Finite-$T$ 3LPT                      & $99$ & $2.44$  & $+0.906$ & $1.361 \pm 0.016$ & $0.85$                 & $2.50$ & $7.99$ \\
+$1$   & Finite-$T$ 2LPT                      & $99$ & $2.44$  & $+0.906$ & $1.361 \pm 0.015$ & $0.83$                 & $3.21$ & $7.70$ \\
+$1$   & Finite-$T$ 1LPT                      & $99$ & $2.44$  & $+0.906$ & $1.361 \pm 0.015$ & $1.20$                 & $2.43$ & $20.9$ \\
+$1$   & Finite-$T$ 3LPT (equal mass)         & $99$ & $0.00$  & $+1.000$ & $1.361 \pm 0.016$ & $0.46$                 & $2.56$ & $7.98$ \\
+$1$   & Legacy 2LPT (\texttt{DoBaryonVrel = no})  & $99$ & $25.04$ & $-0.198$ & $1.378 \pm 0.000$ & $98.2$                 & $98.2$ & $100.0$ \\
+$1$   & Legacy 2LPT (\texttt{DoBaryonVrel = yes}) & $99$ & $92.74$ & $-3.390$ & $1.378 \pm 0.000$ & $6.85\times 10^4$      & $7.05\times 10^4$ & $2.48\times 10^6$ \\
+$1$   & Legacy 3LPT ($z_{\mathrm{target}}=99$, \texttt{Vrel}) & $99$ & $3.75$ & $+0.818$ & $1.378 \pm 0.000$ & $3.10$ & $0.56$ & $37.0$ \\
+$64$  & Finite-$T$ 3LPT (BAO)                & $49$ & $1.67$  & $+0.913$ & $0.741 \pm 0.014$ & $0.21$                 & $0.21$ & $25.6$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{figure*}
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_nested_density.pdf}
+\caption{Multi-box realization fidelity stitched across four nested $N = 2\times 128^3$ \swiftcode\ IC volumes ($L = 500, 50, 5, 1\,h^{-1}\,\mathrm{Mpc}$ at $z_{\mathrm{start}} = 99$, each plotted up to $k_{\mathrm{Nyq}}/2$, thin grey join lines; vertical dotted line marks the Silk damping scale $k_{\mathrm{D}} = 0.182\,h\,\mathrm{Mpc}^{-1}$ and $k_{\mathrm{J}} = 500.7\,h\,\mathrm{Mpc}^{-1}$ lies just off the right axis). \textbf{(a)} Dimensionless CDM ($\delta_{\mathrm{c}}$), baryon ($\delta_{\mathrm{b}}$), and relative ($\dbc = \delta_{\mathrm{b}} - \delta_{\mathrm{c}}$) density power spectra from finite-$T$ 3LPT particles vs.\ finite-$T$ linear theory and legacy \monofonic\ (\texttt{DoBaryonFiniteTemp = no}, \texttt{DoBaryonVrel = yes}). In the smaller boxes ($L = 5, 1\,h^{-1}\,\mathrm{Mpc}$), the individual deposited $P_{\mathrm{c}}$ and $P_{\mathrm{b}}$ residuals (lower left) exhibit a common $+1\text{--}5$ per cent offset from second-order mode coupling in the nonlinear density map that cancels in $P_{\mathrm{b}}/P_{\mathrm{c}}$. \textbf{(b)} Baryon-to-CDM ratio $P_{\mathrm{b}}(k)/P_{\mathrm{c}}(k)$ and relative residual $\Delta_{\mathrm{rel}}(P_{\mathrm{b}}/P_{\mathrm{c}})$ (equation~\ref{eq:delta_rel_def}) referenced to \monofonic's finite-$T$ linear curve (grey band: $\pm 1$ per cent). Also shown are barotropic \classcode\ (grey dotted, lying below finite-$T$ at $k \gtrsim 80\,h\,\mathrm{Mpc}^{-1}$) and \classcode\ with \texttt{perturbed\_recombination = yes} where it converges ($k \le 14.0\,h\,\mathrm{Mpc}^{-1}$, open circles).}
+\label{fig:nested_density}
+\end{figure*}
+
+\begin{figure*}
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_eulerian_velocity.pdf}
+\caption{Eulerian velocity-divergence realization across the four nested $128^3$ boxes ($L = 500, 50, 5, 1\,h^{-1}\,\mathrm{Mpc}$, $z_{\mathrm{start}} = 99$), measured on a shared Eulerian grid via $2\times$-oversampled interlaced Piece-wise Cubic Spline (PCS) mass and momentum deposition ($\vvec_{\mathrm{E}} = \bvec{\pi}/\rho$). \textbf{(a)} Dimensionless CDM ($\theta_{\mathrm{c}}^{\mathrm{E}}$), baryon ($\theta_{\mathrm{b}}^{\mathrm{E}}$), and relative ($\theta_{\mathrm{bc}}^{\mathrm{E}}$) velocity-divergence power spectra and fractional residuals of $\theta_{\mathrm{c}}^{\mathrm{E}}, \theta_{\mathrm{b}}^{\mathrm{E}}$ relative to linear theory. \textbf{(b)} Ratio $P_{\theta_{\mathrm{bc}}}/P_{\theta_{\mathrm{bc}}}^{\mathrm{lin}}$ comparing Eulerian finite-$T$ 1LPT, 2LPT, and 3LPT against naive Lagrangian-lattice differencing at 3LPT (purple dotted, biased high by $(\Psivec_{\mathrm{bc}}^{(1)}\cdot\nabla)\vvec_{\mathrm{m}}^{(1)}$) and legacy 2LPT (vermilion dash-dotted).}
+\label{fig:eulerian_velocity}
+\end{figure*}
+
+Because \monofonic's linear fields at $z_{\mathrm{start}}$ are constructed from \classcode\ plus the forward thermal residual (Section~\ref{sec:1lpt}), comparing particle spectra against the code's own linear tables tests whether the discrete Lagrangian particle load faithfully realizes those target fields. Figure~\ref{fig:nested_density} and Table~\ref{tab:ic_fidelity} present this test across four nested $N = 128^3$-per-species boxes ($L = 500, 50, 5, 1\,h^{-1}\,\mathrm{Mpc}$, spanning $0.013 \le k \le 201.1\,h\,\mathrm{Mpc}^{-1}$ up to $k_{\mathrm{Nyq}}/2$ in each box) at $z_{\mathrm{start}} = 99$, plus a BAO box ($L = 64\,h^{-1}\,\mathrm{Mpc}$, $z_{\mathrm{start}} = 49$).
+
+Across all four nested volumes, finite-$T$ 2LPT and 3LPT particles reproduce the code's linear $P_{\mathrm{b}}(k)/P_{\mathrm{c}}(k)$ to $\max_{k \le k_{\mathrm{Nyq}}/2}|\Delta_{\mathrm{rel}}(P_{\mathrm{b}}/P_{\mathrm{c}})|_{\mathrm{FT}} = 0.41, 0.20, 0.56,$ and $0.85$ per cent in $L = 500, 50, 5,$ and $1\,h^{-1}\,\mathrm{Mpc}$, respectively ($0.21$ per cent in the $z = 49$ BAO box, and $0.46$ per cent in $L = 1\,h^{-1}\,\mathrm{Mpc}$ when mass perturbations are disabled). In the small boxes ($L = 5$ and $1\,h^{-1}\,\mathrm{Mpc}$), the individual deposited $P_{\mathrm{c}}(k)$ and $P_{\mathrm{b}}(k)$ curves in the lower-left panel of Fig.~\ref{fig:nested_density}(a) show a common $+1\text{--}5$ per cent excess (with a $-0.4$ to $-1.0$ per cent fundamental-mode dip) caused by physical second-order density mode coupling in the nonlinear mapping from $\qvec$ to $\xvec$; because CDM and baryons share the same large-scale tidal field, this common offset cancels in $P_{\mathrm{b}}/P_{\mathrm{c}}$. By contrast, legacy cold back-scaling (\texttt{ztarget = 0}) fails on sub-megaparsec scales: in $L = 1\,h^{-1}\,\mathrm{Mpc}$ at $128^3$, \texttt{DoBaryonVrel = yes} inflates $P_{\mathrm{b}}/P_{\mathrm{c}}$ by a factor of $686$ ($\Delta_{\mathrm{rel}} = 6.85\times 10^4$ per cent) and drives $14.0$ per cent of gas particle masses negative ($\sigma_{m_{\mathrm{b}}}/\bar{m}_{\mathrm{b}} = 92.7$ per cent, $m_{\mathrm{b},\min}/\bar{m}_{\mathrm{b}} = -3.39$), while even \texttt{DoBaryonVrel = no} produces a $98.2$ per cent deficit in $P_{\mathrm{b}}/P_{\mathrm{c}}$ and $77$ negative-mass gas particles ($\sigma_{m_{\mathrm{b}}}/\bar{m}_{\mathrm{b}} = 25.0$ per cent, $m_{\mathrm{b},\min}/\bar{m}_{\mathrm{b}} = -0.20$).
+
+Figure~\ref{fig:eulerian_velocity} tests velocity realization on a shared Eulerian grid, computed by depositing particle mass $\rho_\alpha(\xvec)$ and momentum $\bvec{\pi}_\alpha(\xvec)$ with $2\times$-oversampled interlaced Piece-wise Cubic Spline (PCS, $\mathrm{sinc}^4$-deconvolved) assignment and forming $\vvec_{\mathrm{E},\alpha} = \bvec{\pi}_\alpha/\rho_\alpha$ on a $3/2$-padded grid. Evaluating $\vvec_{\mathrm{b}}(\qvec) - \vvec_{\mathrm{c}}(\qvec)$ directly on the Lagrangian lattice mixes in differential displacement across the CoM velocity gradient, $(\Psivec_{\mathrm{bc}}^{(1)}\cdot\nabla)\vvec_{\mathrm{m}}^{(1)}$, artificially boosting Lagrangian $P_{\theta_{\mathrm{bc}}}^{\mathrm{L}}/P_{\theta_{\mathrm{bc}}}^{\mathrm{lin}}$ to $2.13$ in $L = 5\,h^{-1}\,\mathrm{Mpc}$ ($k = 37.2\,h\,\mathrm{Mpc}^{-1}$) and $1.34$ in $L = 1\,h^{-1}\,\mathrm{Mpc}$ ($4.13$ for equal-mass particles). On the shared Eulerian grid (Fig.~\ref{fig:eulerian_velocity}b), 1LPT exhibits a $+56.4$ per cent ($L = 5$) and $+20.6$ per cent ($L = 1$, $k = 186\,h\,\mathrm{Mpc}^{-1}$) excess from uncancelled convective sweeping, whereas 2LPT and 3LPT supply the compensating relative-displacement velocity terms, reducing the $L = 5$ residual to $+11.4$ per cent (2LPT) and $+15.7$ per cent (3LPT) and matching linear $P_{\theta_{\mathrm{bc}}}$ across $L = 1\,h^{-1}\,\mathrm{Mpc}$ within $7.7$ per cent (2LPT; $+0.7$ per cent at $k = 186\,h\,\mathrm{Mpc}^{-1}$) and $8.0$ per cent (3LPT; $+5.7$ per cent at $k = 186\,h\,\mathrm{Mpc}^{-1}$). Meanwhile, legacy \texttt{DoBaryonVrel = yes} underpredicts $P_{\theta_{\mathrm{bc}}}^{\mathrm{E}}$ by $12.5$ per cent on BAO scales (missing post-drag Thomson coupling) and overpredicts it by four orders of magnitude in $L = 1\,h^{-1}\,\mathrm{Mpc}$.
+
+% ----------------------------------------------------------------------------
+\subsection{Small-scale thermal physics, Eulerian vorticity, and 3LPT verification}
+\label{sec:val_physics_3lpt}
+
+\begin{figure*}
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_small_scale_physics.pdf}
+\caption{Non-circular checks of small-scale thermal physics and baryon mass-mode filtering at $z_{\mathrm{start}} = 99$. \textbf{(a)} Linear transfer ratios $\delta_T/\delta_{\mathrm{b}}$ and $|\delta_{x_e}/\delta_{\mathrm{b}}|$ from \monofonic\ vs.\ \classcode\ with \texttt{perturbed\_recombination = yes} (\texttt{k\_output\_values}, open symbols up to $k = 14.0\,h\,\mathrm{Mpc}^{-1}$; grey shading marks $k \ge 16.3\,h\,\mathrm{Mpc}^{-1}$ where \classcode's \texttt{evolver\_ndf15} aborts) and a standalone Python stiff Radau solver (second implementation of equations~\ref{eq:1lpt_cont}--\ref{eq:1lpt_dxe}, black dotted). Lower subpanel shows sub-horizon relative differences ($k \ge 0.07\,h\,\mathrm{Mpc}^{-1}$; grey band $\pm 0.5$ per cent). \textbf{(b)} Percentage departure of $P_{\mathrm{b}}(k)/P_{\mathrm{c}}(k)$ from \classcode's barotropic $\bar{c}_{\mathrm{b}}^2$ closure, comparing \monofonic's linear table, the standalone Radau ODE implementation, \classcode\ \texttt{perturbed\_recombination = yes} (vermilion diamonds), and stitched finite-$T$ 3LPT \swiftcode\ particles; lower subpanel shows the relative difference between \monofonic\ and the Radau implementation. \textbf{(c)} Gas particle mass probability density function in $L = 1\,h^{-1}\,\mathrm{Mpc}$ ($128^3$, $z = 99$), highlighting the $m_{\mathrm{b}} \le 0$ region where \swiftcode\ stalls. \textbf{(d)} Scaling of baryon mass rms $\sigma_{m_{\mathrm{b}}}/\bar{m}_{\mathrm{b}}$ with particle $k_{\mathrm{Nyq}}$ across $L = 500, 50, 5, 1\,h^{-1}\,\mathrm{Mpc}$.}
+\label{fig:small_scale_physics}
+\end{figure*}
+
+\begin{figure*}
+\centering
+\includegraphics[width=\textwidth]{figures/fig4_vorticity_and_3lpt.pdf}
+\caption{\textbf{(a)} Non-perturbative Eulerian vorticity power spectra $P_{\bvec{\omega}_{\mathrm{E}}}(k)$ ($\bvec{\omega}_{\mathrm{E}} = \nabla_{\xvec}\times\vvec$, evaluated via inverse-Jacobian pullback at $L = 1\,h^{-1}\,\mathrm{Mpc}$, $64^3$, $z = 99$) across 1LPT, 2LPT (with and without 2LPT pressure $\bar{w}_{\mathrm{b}}$), and 3LPT (isotropic and $2\sigma$ streaming), contrasted against the 3LPT Lagrangian curl $\nabla_{\qvec}\times\vvec_{\mathrm{b}}$ (purple dotted). \textbf{(b)} Relative $L_2$ convergence of 2LPT (dashed circles) and 3LPT (solid squares) baryon displacements $\Psivec_{\mathrm{b}}$, velocities $\vvec_{\mathrm{b}}$, and sound-speed perturbations $\delta\cs$ as a function of $\sqrt{a}$ Gauss--Legendre quadrature nodes $N_q$ ($L = 16\,h^{-1}\,\mathrm{Mpc}$, $32^3$, $z = 99$, referenced to $N_q = 16$).}
+\label{fig:vort_and_3lpt}
+\end{figure*}
+
+\begin{table}
+\centering
+\caption{Quadrature convergence (referenced to $N_q = 16$ at $L = 16\,h^{-1}\,\mathrm{Mpc}$, $32^3$, $z = 99$) and 3LPT verification summary (MPI rank invariance with $2\sigma$ streaming, CTest order-isolation checks, and cold-limit 3LPT comparison against standard \monofonic\ cold 3LPT at $L = 100\,h^{-1}\,\mathrm{Mpc}$, $64^3$, $z = 49$).}
+\label{tab:conv_3lpt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lccc}
+\toprule
+$N_q$ (Order) & $\|\Delta\Psivec_{\mathrm{b}}\|/\|\Psivec_{\mathrm{b}}\|$ & $\|\Delta\vvec_{\mathrm{b}}\|/\|\vvec_{\mathrm{b}}\|$ & $\|\Delta\cs\|/\|\delta\cs\|$ \\
+\midrule
+$2$ (2LPT / 3LPT)  & $1.61\times 10^{-4}$ / $1.58\times 10^{-4}$ & $5.51\times 10^{-5}$ / $5.44\times 10^{-5}$ & $2.22\times 10^{-3}$ / $2.23\times 10^{-3}$ \\
+$4$ (2LPT / 3LPT)  & $1.39\times 10^{-6}$ / $1.36\times 10^{-6}$ & $1.42\times 10^{-6}$ / $1.36\times 10^{-6}$ & $1.90\times 10^{-4}$ / $1.90\times 10^{-4}$ \\
+$6$ (2LPT / 3LPT)  & $1.12\times 10^{-7}$ / $1.13\times 10^{-7}$ & $2.64\times 10^{-8}$ / $1.59\times 10^{-7}$ & $2.64\times 10^{-5}$ / $2.64\times 10^{-5}$ \\
+$8$ (2LPT / 3LPT)  & $2.70\times 10^{-8}$ / $3.20\times 10^{-8}$ & $1.73\times 10^{-8}$ / $6.63\times 10^{-8}$ & $1.55\times 10^{-6}$ / $1.67\times 10^{-6}$ \\
+$12$ (2LPT / 3LPT) & $5.26\times 10^{-9}$ / $5.91\times 10^{-9}$ & $1.36\times 10^{-8}$ / $2.52\times 10^{-8}$ & $8.94\times 10^{-8}$ / $1.74\times 10^{-7}$ \\
+\midrule
+\multicolumn{2}{l}{3LPT verification check} & \multicolumn{2}{c}{Measured value} \\
+\midrule
+\multicolumn{2}{l}{MPI 3LPT ($2, 4$ vs.\ $1$ rank, $2\sigma$ stream)} & \multicolumn{2}{c}{$\max|\Delta(\xvec, \vvec, u_{\mathrm{int}}, \cs)| = 0.0$} \\
+\multicolumn{2}{l}{Order additivity $(1)+(2)+(3)$ vs.\ full} & \multicolumn{2}{c}{rel.\ diff.\ $1.08\times 10^{-14}$} \\
+\multicolumn{2}{l}{Isolated $\mathcal{O}(3)$ $2^3=8$ amplitude scaling} & \multicolumn{2}{c}{rel.\ diff.\ $8.34\times 10^{-13}$} \\
+\multicolumn{2}{l}{Cold-limit $\Psivec_{\mathrm{c}}^{(3)},\, \vvec_{\mathrm{c}}^{(3)}$ corr.\ vs.\ std.\ 3LPT} & \multicolumn{2}{c}{$r = 0.99964,\; 0.99980$ ($5.0\%,\, 3.1\%$ $L_2$)} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+We next perform checks that do not compare back to barotropic \classcode\ inputs. Default \classcode\ closes the baryon Euler equation with a spatially barotropic sound speed $\bar{c}_{\mathrm{b}}^2 = \bar{w}_{\mathrm{b}}(1 - \frac{1}{3}\dd\ln\bar{T}_{\mathrm{b}}/\dd\ln a)$, which approaches $\frac{5}{3}\bar{w}_{\mathrm{b}}$ once $\bar{T}_{\mathrm{b}} \propto a^{-2}$, corresponding to an effective adiabatic temperature response $\delta_T/\delta_{\mathrm{b}} \approx 2/3$. In reality, residual Compton thermalization holds $\delta_T/\delta_{\mathrm{b}} \simeq 0.258 \to 0.245$ across $k = 1\text{--}300\,h\,\mathrm{Mpc}^{-1}$ at $z = 99$ (with $\delta_{x_e}/\delta_{\mathrm{b}} \simeq -0.184 \to -0.195$; Fig.~\ref{fig:small_scale_physics}a), reducing the linear pressure restoring force $(\delta_{\mathrm{b}} + \delta_T + \delta_{\mu^{-1}})\bar{w}_{\mathrm{b}} \simeq 1.258\,\bar{w}_{\mathrm{b}}\delta_{\mathrm{b}}$ below $\bar{c}_{\mathrm{b}}^2\delta_{\mathrm{b}}$ and leaving \textit{more} small-scale baryon power than barotropic \classcode\ predicts.
+
+Figure~\ref{fig:small_scale_physics}(a)--(b) tests this small-scale physics in two ways. First, we run \classcode\ with \texttt{perturbed\_recombination = yes} (\texttt{k\_output\_values}), an independent Einstein--Boltzmann implementation that converges up to $k = 9.5\,\mathrm{Mpc}^{-1}$ ($14.0\,h\,\mathrm{Mpc}^{-1}$) before aborting in \texttt{evolver\_ndf15} at $k = 11.0\,\mathrm{Mpc}^{-1}$ ($16.3\,h\,\mathrm{Mpc}^{-1}$). Across sub-horizon modes ($0.6 \le k \le 14.0\,h\,\mathrm{Mpc}^{-1}$), \monofonic\ agrees with \classcode\ \texttt{perturbed\_recombination} to $0.03\text{--}0.08$ per cent in $\delta_T/\delta_{\mathrm{b}}$, $0.01\text{--}0.25$ per cent in $|\delta_{x_e}/\delta_{\mathrm{b}}|$, and $< 0.007$ per cent in $P_{\mathrm{b}}/P_{\mathrm{c}}$ (near the horizon, $k \lesssim 0.05\,h\,\mathrm{Mpc}^{-1}$, \classcode's \texttt{delta\_Tb} is defined in synchronous gauge whereas equation~\ref{eq:1lpt_dT} uses Newtonian $u_{\mathrm{b}}$ without metric $\dot{h}$ terms, giving an $18$ per cent gauge offset in $\delta_T/\delta_{\mathrm{b}}$ at $k = 0.015\,h\,\mathrm{Mpc}^{-1}$ while $P_{\mathrm{b}}/P_{\mathrm{c}}$ agrees within $0.83$ per cent). Second, beyond $14\,h\,\mathrm{Mpc}^{-1}$ where \classcode\ aborts, we compare against a standalone Python stiff Radau IIA solver (\texttt{scipy.integrate.solve\_ivp}, \texttt{rtol = 1e-11}), which is a second implementation of the same post-decoupling equations~\eqref{eq:1lpt_cont}--\eqref{eq:1lpt_dxe}. The two implementations agree across $0.05 \le k \le 400\,h\,\mathrm{Mpc}^{-1}$ to $\le 0.036$ per cent in $P_{\mathrm{b}}/P_{\mathrm{c}}$ ($\le 0.018$ per cent for $k \le 300\,h\,\mathrm{Mpc}^{-1}$) and $\le 0.14$ per cent in $\delta_T/\delta_{\mathrm{b}}$, confirming that non-barotropic $P_{\mathrm{b}}/P_{\mathrm{c}}$ at $z = 99$ exceeds barotropic \classcode\ by $+0.21$, $+0.84$, $+3.40$, and $+8.00$ per cent at $k \simeq 50, 100, 199,$ and $300\,h\,\mathrm{Mpc}^{-1}$, respectively (Fig.~\ref{fig:small_scale_physics}b). The 3LPT \swiftcode\ particles follow this upward departure, reaching $+2.50$ per cent above barotropic \classcode\ at $k = 199\,h\,\mathrm{Mpc}^{-1}$ (within $-0.42$ per cent of the finite-$T$ linear curve). Figure~\ref{fig:small_scale_physics}(c)--(d) confirms that the Gaussian $k_{\mathrm{mass}}$ Wronskian filter saturates $\sigma_{m_{\mathrm{b}}}/\bar{m}_{\mathrm{b}}$ at $2.44$ per cent as $k_{\mathrm{Nyq}}$ increases past $100\,h\,\mathrm{Mpc}^{-1}$, whereas legacy mass perturbations diverge.
+
+Figure~\ref{fig:vort_and_3lpt}(a) measures the full non-perturbative \textit{Eulerian} vorticity $\bvec{\omega}_{\mathrm{E}} = \nabla_{\xvec}\times\vvec$ (via inverse-Jacobian pullback $(\mathbf{I}+\nabla_{\qvec}\Psivec)^{-1}$ in $L = 1\,h^{-1}\,\mathrm{Mpc}$, $64^3$, $z = 99$). Although 1LPT is curl-free on the Lagrangian grid ($\nabla_{\qvec}\times\vvec = \bvec{0}$), its scale-dependent Jeans mapping induces a large artificial Eulerian vorticity $\langle|\bvec{\omega}_{\mathrm{E,b}}|^2\rangle = 4.27\times 10^{-2}\,(\mathrm{km\,s^{-1}}\,h\,\mathrm{Mpc}^{-1})^2$. At 2LPT, adding the pressure pullback curl~\eqref{eq:baroclinic_curl} cancels the $\mathcal{O}(2)$ conservative Jacobian leak by a factor of $1.39\times 10^3$ in an isolated perturbative $\mathcal{O}(2)$ test, leaving full non-perturbative 2LPT $\langle|\bvec{\omega}_{\mathrm{E,b}}|^2\rangle = 1.76\times 10^{-3}$ dominated by uncancelled $\mathcal{O}(3)$ Jacobian leakage. Including full 3LPT (\texttt{DoBaryon3LPT = yes}) cancels the $\mathcal{O}(3)$ conservative pullback as well, reducing $\langle|\bvec{\omega}_{\mathrm{E,b}}|^2\rangle$ by a further factor of $57$ to $3.10\times 10^{-5}$ ($1.38\times 10^3$ below 1LPT) and CDM $\langle|\bvec{\omega}_{\mathrm{E,c}}|^2\rangle$ by a factor of $62$ to $2.26\times 10^{-5}$, whereas $2\sigma$ streaming raises baryon Eulerian vorticity to $1.98\times 10^{-4}$ via anisotropic Biermann baroclinicity. By contrast, the Lagrangian curl $\nabla_{\qvec}\times\vvec_{\mathrm{b}}$ remains $\simeq 4.4\times 10^{-2}$ because it must carry the coordinate-pullback counter-term.
+
+Table~\ref{tab:conv_3lpt} and Fig.~\ref{fig:vort_and_3lpt}(b) summarize 3LPT verification and quadrature convergence. Using \texttt{BaryonLPTIsolateOrder} to separate individual orders (\texttt{test\_3lpt\_pressure\_and\_orders}), $(1)+(2)+(3)$ matches the full 3LPT output to $1.08\times 10^{-14}$, isolated $\mathcal{O}(3)$ fields obey $2^3 = 8$ amplitude scaling to $8.34\times 10^{-13}$, and $\delta_T^{(3,\mathrm{L})}$ correlates with the adiabatic $[J_{\mathrm{b}}^{-2/3}]_{(3)}$ compression invariant at $r = 0.973$. In a cold-limit configuration ($L = 100\,h^{-1}\,\mathrm{Mpc}$, $64^3$, $z = 49$, \texttt{DoBaryon2LPTSoundSpeed = no}, \texttt{BaryonMassPerturbations = no}, \texttt{Baryon2LPTDecGrowingMode = yes}), isolated third-order CDM displacements and velocities correlate with standard \monofonic\ cold 3LPT at $r = 0.99964$ and $r = 0.99980$, with $5.0$ and $3.1$ per cent $L_2$ amplitude offsets arising from initializing at $z_{\mathrm{dec}}$ with background radiation rather than $a \to 0$ Einstein--de Sitter slaving (on a shared Eulerian grid in a thermal $L = 100\,h^{-1}\,\mathrm{Mpc}$ run, $\vvec_{\mathrm{b}}^{(3)} - \vvec_{\mathrm{c}}^{(3)}$ is $11.5$ per cent of $\vvec_{\mathrm{c}}^{(3)}$). At default $N_q = 8$, relative $L_2$ quadrature errors are $\le 6.6\times 10^{-8}$ in $(\Psivec_{\mathrm{b}}, \vvec_{\mathrm{b}})$ and $1.67\times 10^{-6}$ in $\delta\cs$ for both 2LPT and 3LPT, and MPI runs on 1, 2, and 4 ranks are bitwise identical.
+
+% ----------------------------------------------------------------------------
+\subsection{Coherent supersonic patch streaming}
+\label{sec:val_streaming}
+
+\begin{figure*}
+\centering
+\includegraphics[width=\textwidth]{figures/fig5_streaming_patch.pdf}
+\caption{Coherent supersonic baryon--CDM streaming $\Vbc = V_{\mathrm{bc}}\,\hat{\xvec}$ for $V_{\mathrm{bc}}(z=99) \in \{0, 1, 2, 3\}\,\sigma_{v_{\mathrm{bc}}}$ ($\sigma_{v_{\mathrm{bc}}}(z=99) = 3.10\,\mathrm{km\,s^{-1}}$) in an $L = 1\,h^{-1}\,\mathrm{Mpc}$, $N = 2\times 128^3$ finite-$T$ 3LPT \swiftcode\ box at $z_{\mathrm{start}} = 99$. \textbf{(a)} Angle-averaged baryon power suppression $P_{\mathrm{b}}(k; V_{\mathrm{bc}})/P_{\mathrm{b}}(k; 0)$ (symbols: 3LPT particles; dashed curves: 3D mode-averaged linear theory) and relative residual. \textbf{(b)} Anisotropic baryon power transverse ($|\mu| < 0.25$, filled circles/solid) vs.\ parallel ($\mu > 0.75$, open squares/dashed) to $\Vbc$ for $2\sigma$ and $3\sigma$. \textbf{(c)} Downwind Fourier cross-phase $\Delta\varphi_{\mathrm{bc}}(k, \mu > 0.75) = \arg\langle\tilde{\delta}_{\mathrm{b}}\tilde{\delta}_{\mathrm{c}}^*\rangle$ and phase residual $\Delta\varphi - \Delta\varphi_{\mathrm{lin}}$.}
+\label{fig:streaming_validation}
+\end{figure*}
+
+\begin{figure*}
+\centering
+\includegraphics[width=\textwidth]{figures/fig6_sound_speed_slices.pdf}
+\caption{Mid-plane spatial slices ($z_{\mathrm{slice}} = 0.5\,h^{-1}\,\mathrm{Mpc}$) of the local adiabatic sound speed $\cs(\xvec)$ written to \texttt{PartType0/SoundSpeed} in $128^3$ finite-$T$ 3LPT \swiftcode\ ICs at $z_{\mathrm{start}} = 99$ ($L = 1\,h^{-1}\,\mathrm{Mpc}$), comparing \textbf{(a)} $V_{\mathrm{bc}} = 0$ against \textbf{(b)} supersonic streaming $V_{\mathrm{bc}} = 3\sigma_{v_{\mathrm{bc}}}\,\hat{\xvec}$ ($9.31\,\mathrm{km\,s^{-1}}$, white arrow).}
+\label{fig:cs_slices}
+\end{figure*}
+
+Figures~\ref{fig:streaming_validation} and \ref{fig:cs_slices} examine coherent patch streaming $\Vbc = V_{\mathrm{bc}}\,\hat{\xvec}$ for $V_{\mathrm{bc}} \in \{0, 1, 2, 3\}\,\sigma_{v_{\mathrm{bc}}}$ in $L = 1\,h^{-1}\,\mathrm{Mpc}$ at $N = 2\times 128^3$ ($z_{\mathrm{start}} = 99$, 3LPT and 2LPT, $\dbc^{\mathrm{mass}} = 0$). Anchored on \classcode's $\sigma_{v_{\mathrm{bc}}}(z=99) = 3.103\,\mathrm{km\,s^{-1}}$ ($12.5$ per cent higher than earlier $a^{-1}$-extrapolated values), $1\sigma, 2\sigma,$ and $3\sigma$ correspond to $3.10, 6.21,$ and $9.31\,\mathrm{km\,s^{-1}}$, or adiabatic Mach numbers $\mathcal{M}_{\mathrm{ad}} = 2.28, 4.56,$ and $6.84$.
+
+In Fig.~\ref{fig:streaming_validation}(a), supersonic advection suppresses the angle-averaged baryon power spectrum $P_{\mathrm{b}}(k; V_{\mathrm{bc}})/P_{\mathrm{b}}(k; 0)$ at $k = 134.6\,h\,\mathrm{Mpc}^{-1}$ by $17.5$, $46.1$, and $62.4$ per cent for $1\sigma, 2\sigma,$ and $3\sigma$ in 3LPT particles ($17.4, 46.0,$ and $62.3$ per cent in 2LPT), matching 3D mode-averaged linear theory ($17.8, 46.7,$ and $62.9$ per cent) to $\le 1.15$ per cent across $k \le 201\,h\,\mathrm{Mpc}^{-1}$; at $k = 199\,h\,\mathrm{Mpc}^{-1}$, suppression reaches $31.8, 61.6,$ and $73.5$ per cent. Separating directional wedges in Fig.~\ref{fig:streaming_validation}(b), modes aligned with $\Vbc$ ($\mu > 0.75$) are damped to $P_{\mathrm{b,\parallel}}/P_{\mathrm{b,\perp}} = 0.265$ ($2\sigma$) and $0.066$ ($3\sigma$) at $k = 112.7\,h\,\mathrm{Mpc}^{-1}$ ($0.058$ and $0.038$ at $k = 186\,h\,\mathrm{Mpc}^{-1}$), while perpendicular modes ($|\mu| < 0.25$) feel streaming only via nonlinear mode coupling (producing the $+2\text{--}6$ per cent 3LPT excess at high $k$). In Fig.~\ref{fig:streaming_validation}(c), the forward-cone Fourier cross-phase $\Delta\varphi_{\mathrm{bc}}(k, \mu > 0.75) = \arg\langle\tilde{\delta}_{\mathrm{b}}(\kvec)\tilde{\delta}_{\mathrm{c}}^*(\kvec)\rangle$ reaches $-0.870$, $-1.606$, and $-1.806\,\mathrm{rad}$ at $k = 112.7\,h\,\mathrm{Mpc}^{-1}$ ($-1.359, -1.760,$ and $-2.140\,\mathrm{rad}$ at $k = 186\,h\,\mathrm{Mpc}^{-1}$), agreeing with 3D linear theory within $|\Delta\varphi - \Delta\varphi_{\mathrm{lin}}| \le 0.009\,\mathrm{rad}$ across all bins and conserving CoM momentum to $|\langle f_{\mathrm{c}}\vvec_{\mathrm{c}} + f_{\mathrm{b}}\vvec_{\mathrm{b}}\rangle| \le 1.1\times 10^{-13}\,\mathrm{km\,s^{-1}}$. Figure~\ref{fig:cs_slices} shows the corresponding $128^3$ mid-plane $\cs(\xvec)$ slices: at $V_{\mathrm{bc}} = 0$, $\cs \in [1.305, 1.463]\,\mathrm{km\,s^{-1}}$ ($\sigma_{c_s}/\bar{c}_s = 1.15$ per cent) traces proto-minihalo filaments, whereas $3\sigma$ streaming ($\cs \in [1.311, 1.438]\,\mathrm{km\,s^{-1}}$) smooths small-scale compressional peaks along $+\hat{\xvec}$ into downwind thermal wakes.
+
+% ----------------------------------------------------------------------------
+\subsection{Dynamical validation with \textsc{swift} ($z = 99 \to 20$)}
+\label{sec:val_swift}
+
+\begin{table*}
+\centering
+\caption{Dynamical evolution of $L = 1\,h^{-1}\,\mathrm{Mpc}$ ICs from $z_{\mathrm{start}} = 99$ to $z = 20$ with \swiftcode\ (SPHENIX hydrodynamics, $\gamma = 5/3$, no cooling/Compton). Relative deviations $\Delta_{\mathrm{rel}}(P_{\mathrm{b}}/P_{\mathrm{c}})$ (equation~\ref{eq:delta_rel_def}) are evaluated across $k \le k_{\mathrm{Nyq}}/2$ ($201\,h\,\mathrm{Mpc}^{-1}$ for $128^3$, $101\,h\,\mathrm{Mpc}^{-1}$ for $64^3$) against linear theory evolved from $z = 99$ with \swiftcode-consistent adiabatic gas thermodynamics ($\tilde{\Gamma}_{\mathrm{C}} = 0$ for $z < 99$; including Compton heating for $z < 99$ shifts linear $P_{\mathrm{b}}/P_{\mathrm{c}}$ at $z = 20$ by at most $-0.69$ per cent).}
+\label{tab:swift_dynamical}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llccrrrrc}
+\toprule
+Run & IC Physics & $N^3$ & $\epsilon/d$ & $\Delta_{\mathrm{rel}}(z=99)$ & $\Delta_{\mathrm{rel}}(z=45)$ & $\Delta_{\mathrm{rel}}(z=20)$ & $\max_{k}|\Delta_{\mathrm{rel}}|(z=20)$ & Notes / Phase at $k=113\,h\,\mathrm{Mpc}^{-1}$ \\
+ & ($z_{\mathrm{start}} = 99$) & & & ($k \simeq 153$) & ($k \simeq 153$) & ($k \simeq 153$) & ($k \le k_{\mathrm{Nyq}}/2$) & \\
+\midrule
+\texttt{leg\_vrel\_128\_v0}    & Legacy $z_{\mathrm{target}}=0$, \texttt{Vrel=yes} & $128^3$ & $1/25$ & --        & --        & --        & --       & Stalls Step 0 ($14.0\%$ $m_{\mathrm{b}} \le 0$) \\
+\texttt{leg\_novrel\_128\_raw} & Legacy $z_{\mathrm{target}}=0$, \texttt{Vrel=no}  & $128^3$ & $1/25$ & --        & --        & --        & --       & Stalls Step 0 ($77$ gas $m_{\mathrm{b}} \le 0$) \\
+\texttt{leg\_novrel\_128\_v0}  & Legacy \texttt{Vrel=no} ($m_{\mathrm{b}} \ge 0.01\bar{m}$) & $128^3$ & $1/25$ & $-97.8\%$ & $-63.2\%$ & --        & $53.3\%$ ($z=30$) & Crashes at $z=22.5$ ($\Delta t < \Delta t_{\min}$) \\
+\texttt{leg\_eqmass\_128\_v0}  & Cold 3LPT, equal mass, uniform $T_{\mathrm{b}}$   & $128^3$ & $1/25$ & $+110\%$  & $+47.2\%$ & $+22.6\%$ & $27.1\%$ & $+19\text{--}27\%$ sub-Jeans excess at $z=20$ \\
+\texttt{ft3\_128\_nomass\_v0}  & Finite-$T$ 3LPT, equal mass (\texttt{sc})         & $128^3$ & $1/25$ & $-0.31\%$ & $-5.04\%$ & $-10.4\%$ & $11.1\%$ & Dual-lattice coupling deficit \\
+\texttt{leg\_z99\_128\_v0}     & Legacy 3LPT, $z_{\mathrm{target}}=99$, \texttt{Vrel=yes} & $128^3$ & $1/25$ & $-2.20\%$ & $-1.00\%$ & $-0.22\%$ & $1.84\%$ & Static mass Jeans mimic ($V_{\mathrm{bc}}=0$ only) \\
+\texttt{ft2\_128\_v0}          & Finite-$T$ 2LPT (Wronskian $m_{\mathrm{b}}$)      & $128^3$ & $1/25$ & $+0.09\%$ & $-3.62\%$ & $-4.01\%$ & $4.01\%$ & RMS $2.12\%$ across $k \le 201\,h\,\mathrm{Mpc}^{-1}$ \\
+\texttt{ft3\_128\_v0}          & Finite-$T$ 3LPT (Wronskian $m_{\mathrm{b}}$)      & $128^3$ & $1/25$ & $-0.36\%$ & $-3.87\%$ & $-4.09\%$ & $4.09\%$ & RMS $2.16\%$ ($P_{\mathrm{c}}$ $+114\%$ nonlin.\ at $z=20$) \\
+\texttt{ft3\_128\_v0\_soft5}   & Finite-$T$ 3LPT (softening check)                 & $128^3$ & $1/5$  & $-0.36\%$ & $-3.87\%$ & $-4.04\%$ & $4.04\%$ & Matches $\epsilon=d/25$ to $0.05\%$ \\
+\texttt{ft3\_64\_v0}           & Finite-$T$ 3LPT ($k \le 101\,h\,\mathrm{Mpc}^{-1}$)& $64^3$  & $1/25$ & $-0.25\%$ & $-1.25\%$ & $-0.69\%$ & $1.68\%$ & RMS $0.94\%$ ($k=93.6\,h\,\mathrm{Mpc}^{-1}$ cols.\ 5--7) \\
+\texttt{ft3\_64\_v0\_soft5}    & Finite-$T$ 3LPT ($64^3$ softening check)          & $64^3$  & $1/5$  & $-0.25\%$ & $-1.25\%$ & $-0.71\%$ & $1.68\%$ & Matches $\epsilon=d/25$ to $0.02\%$ \\
+\midrule
+\texttt{ft3\_128\_v2sig}       & Finite-$T$ 3LPT, $2\sigma$ streaming              & $128^3$ & $1/25$ & $+0.41\%$ & $-3.48\%$ & $-0.87\%$ & $8.81\%$ & $\Delta\varphi_{\mathrm{bc}}(z=20)=-0.88$ vs.\ $-1.01\,\mathrm{rad}$ \\
+\texttt{ft3\_128\_v2sig\_soft5}& Finite-$T$ 3LPT, $2\sigma$ streaming              & $128^3$ & $1/5$  & $+0.41\%$ & $-3.38\%$ & $-3.68\%$ & $7.87\%$ & $\Delta\varphi_{\mathrm{bc}}(z=20)=-0.95$ vs.\ $-1.01\,\mathrm{rad}$ \\
+\texttt{leg\_boost\_128\_v2sig}& Cold 3LPT + uniform $2\sigma$ boost at $z=99$     & $128^3$ & $1/25$ & $+313\%$  & $+172\%$  & $+87.9\%$ & $114.8\%$& $\Delta\varphi_{\mathrm{bc}}(z=99,45)=0.00,-0.62\,\mathrm{rad}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{figure*}
+\centering
+\includegraphics[width=\textwidth]{figures/fig7_swift_dynamical.pdf}
+\caption{Dynamical hydrodynamical evolution of $L = 1\,h^{-1}\,\mathrm{Mpc}$ boxes from $z = 99$ to $z = 20$ with \swiftcode\ (SPHENIX hydrodynamics, $\gamma = 5/3$, no cooling/Compton). \textbf{(a)} Non-streaming ($V_{\mathrm{bc}} = 0$) evolution of $P_{\mathrm{b}}(k)/P_{\mathrm{c}}(k)$ at $z = 99, 45, 20$ for $128^3$ finite-$T$ 3LPT ICs (symbols) vs.\ \swiftcode-consistent adiabatic linear theory ($\tilde{\Gamma}_{\mathrm{C}} = 0$ for $z < 99$, solid curves) and full-Compton linear theory (dotted curves, differing by $\le 0.69$ per cent at $z = 20$). Lower subpanel shows $z = 99, 45, 20$ residuals plus $z = 20$ softening ($\epsilon = d/5$, purple dotted) and resolution ($64^3$, green dashed) checks. \textbf{(b)} Comparison of $P_{\mathrm{b}}/P_{\mathrm{c}}$ at $z = 20$ across IC methods ($z = 30$ shown for clamped legacy \texttt{DoBaryonVrel = no}, which crashes at $z = 22.5$). \textbf{(c)} Redshift trajectories of $P_{\mathrm{b}}/P_{\mathrm{c}}$ at $k = 153\,h\,\mathrm{Mpc}^{-1}$ across all snapshots ($z = 99 \to 20$; orange cross marks the $z = 22.5$ crash). \textbf{(d)} $2\sigma$ streaming runs evolved to $z = 20$: angle-averaged $P_{\mathrm{b}}/P_{\mathrm{c}}$ (top) and forward-cone cross-phase $\Delta\varphi_{\mathrm{bc}}(k, \mu > 0.75)$ (bottom) for self-consistent finite-$T$ 3LPT vs.\ a uniform $2\sigma$ velocity boost applied at $z = 99$.}
+\label{fig:swift_dynamical}
+\end{figure*}
+
+To test the ICs dynamically without comparing back to the IC generator's inputs, we evolve $L = 1\,h^{-1}\,\mathrm{Mpc}$ ($1.478\,\mathrm{Mpc}$) boxes from $z_{\mathrm{start}} = 99$ to $z = 20$ using \swiftcode\ \citep{Schaller2024} compiled with the SPHENIX smoothed particle hydrodynamics (SPH) scheme \citep{Borrow2022}, a quartic-spline kernel (\texttt{resolution\_eta = 1.2348}, $\simeq 58$ weighted neighbours), adaptive fast-multipole + particle-mesh gravity ($N_{\mathrm{mesh}} = N$, $\theta_{\mathrm{cr}} = 0.7$), $\gamma = 5/3$, no radiative cooling, and \texttt{SPH:initial\_temperature = 0} so \swiftcode\ reads per-particle \texttt{Masses} and \texttt{InternalEnergy} directly from the HDF5 ICs (verified on snapshot dumps at $z = 98.5$). Comoving gravitational softening is set to $\epsilon = d/25$ ($0.462\,\mathrm{kpc}$ at $128^3$, $0.924\,\mathrm{kpc}$ at $64^3$, where $d = L/N$), with convergence runs at $\epsilon = d/5$ ($2.31\,\mathrm{kpc}$ at $128^3$) and $\epsilon = d/2$.
+
+Because this \swiftcode\ build omits Compton heating/cooling, gas evolves adiabatically ($\gamma = 5/3$) after $z = 99$ aside from shock/artificial-viscosity heating. For an apples-to-apples linear benchmark, we extend our standalone Radau ODE solver to integrate from $z = 99$ to $z = 20$ both with $\tilde{\Gamma}_{\mathrm{C}}$ switched off at $z < 99$ (\swiftcode-consistent adiabatic linear theory) and with full Compton coupling retained to $z = 20$. Although residual Compton heating keeps the physical background gas $28.0$ per cent warmer by $z = 20$ ($\bar{T}_{\mathrm{b}} = 9.31\,\mathrm{K}$ vs.\ adiabatic $7.28\,\mathrm{K}$), integrated Jeans filtering between $z = 99$ and $20$ is weighted toward higher redshifts where $\bar{T}_{\mathrm{b}}$ still matches, so omitting post-$z_{99}$ Compton coupling changes linear $P_{\mathrm{b}}/P_{\mathrm{c}}$ at $z = 20$ by only $-0.19$ per cent at $k = 100\,h\,\mathrm{Mpc}^{-1}$ and $-0.69$ per cent at $k = 199\,h\,\mathrm{Mpc}^{-1}$ ($-0.05$ and $-0.19$ per cent at $z = 45$; dotted vs.\ solid curves in Fig.~\ref{fig:swift_dynamical}a,c).
+
+Figure~\ref{fig:swift_dynamical} and Table~\ref{tab:swift_dynamical} summarize 14 evolved \swiftcode\ runs plus two raw legacy stall tests:
+\begin{enumerate}
+\item \textit{Finite-$T$ 3LPT accuracy, softening invariance, and mild nonlinear onset:} In Fig.~\ref{fig:swift_dynamical}(a), \texttt{ft3\_128\_v0} smoothly tracks the adiabatic linear catch-up of baryons onto CDM from $P_{\mathrm{b}}/P_{\mathrm{c}} = 0.452$ at $z = 99$ ($k = 199\,h\,\mathrm{Mpc}^{-1}$) to $0.733$ at $z = 20$ (linear $0.758$), with rms relative error across $k \le 201\,h\,\mathrm{Mpc}^{-1}$ remaining $0.40 \to 2.16$ per cent ($\max|\Delta_{\mathrm{rel}}| = 4.09$ per cent at $z = 20$; \texttt{ft2\_128\_v0} agrees with \texttt{ft3\_128\_v0} to $0.16$ per cent). Varying softening fivefold from $\epsilon = d/25$ to $d/5$ alters $P_{\mathrm{b}}/P_{\mathrm{c}}$ by $\le 0.05$ per cent at $128^3$ and $\le 0.02$ per cent at $64^3$ (only extreme $\epsilon = d/2$ over-softens $z = 20$ power by $4.1$ per cent). At $64^3$ ($k \le 101\,h\,\mathrm{Mpc}^{-1}$), \texttt{ft3\_64\_v0} stays within $0.94$ per cent rms ($1.68$ per cent max) of linear theory at $z = 20$; at $128^3$, the $-3$ to $-4$ per cent dip near $k \sim 150\text{--}200\,h\,\mathrm{Mpc}^{-1}$ by $z = 30\text{--}20$ reflects genuine nonlinear minihalo collapse ($P_{\mathrm{c}}(k=199)$ exceeds linear power by $+37$ per cent at $z = 30$ and $+114$ per cent at $z = 20$, accompanied by shock heating).
+\item \textit{Failure of standard legacy and equal-mass non-streaming ICs:} Raw $128^3$ legacy ICs with \texttt{ztarget = 0} stall inside \swiftcode's initial FMM/SPH setup (\texttt{engine\_init\_particles}) before Step~0 for both \texttt{DoBaryonVrel = yes} ($14.0$ per cent negative gas masses) and \texttt{DoBaryonVrel = no} ($77$ negative-mass gas particles). Clamping those $77$ masses to $0.01\bar{m}_{\mathrm{b}}$ (\texttt{leg\_novrel\_128\_v0}, orange dash-dotted in Fig.~\ref{fig:swift_dynamical}b,c) allows evolution past $z = 30$ with a $53\text{--}98$ per cent sub-Jeans baryon deficit before crashing at $z = 22.53$ with $\Delta t < \Delta t_{\min}$ due to extreme mass-ratio neighbours ($64^3$ \texttt{leg\_novrel\_64\_v0} starts $-73$ per cent low and remains $-8.4$ per cent low at $z = 20$). Cold equal-mass ICs (\texttt{leg\_eqmass\_128\_v0}, vermilion dashed) start at $P_{\mathrm{b}}/P_{\mathrm{c}} = 1$ ($+120$ per cent excess at $k = 199\,h\,\mathrm{Mpc}^{-1}$); post-$z_{99}$ gas pressure never erases this startup excess, leaving $+19$ to $+27$ per cent excess baryon power at $z = 20$. Conversely, disabling Wronskian mass perturbations in finite-$T$ 3LPT on dual \texttt{sc} lattices (\texttt{ft3\_128\_nomass\_v0}, green dashed) starts accurate at $z = 99$ ($0.40$ per cent max error) but develops a $-8.5$ to $-11.1$ per cent baryon deficit across $k = 50\text{--}200\,h\,\mathrm{Mpc}^{-1}$ by $z = 20$ via two-lattice discreteness coupling \citep{Hahn2021}, demonstrating why our filtered Wronskian mass mode is needed dynamically.
+\item \textit{Nuanced non-streaming case (\texttt{ztarget = 99} legacy):} Setting \texttt{ztarget = 99} with \texttt{DoBaryonVrel = yes} (\texttt{leg\_z99\_128\_v0}, purple dotted) avoids $z=0$ back-scaling blow-up by freezing the $z = 99$ Jeans deficit into time-independent gas particle masses ($\sigma_{m_{\mathrm{b}}}/\bar{m}_{\mathrm{b}} = 3.75$ per cent). For $V_{\mathrm{bc}} = 0$, this static mass modulation happens to mimic $P_{\mathrm{b}}/P_{\mathrm{c}}$ within $1.0\text{--}3.5$ per cent from $z = 99$ to $20$ ($+1.84$ per cent at $k = 199\,h\,\mathrm{Mpc}^{-1}$ at $z = 20$, slightly closer to linear theory than \texttt{ft3\_128\_v0} because static mass deficits do not undergo nonlinear pressure steepening). However, this agreement relies on representing dynamic gas pressure via permanent unphysical particle mass variations that grow with resolution, incurs a $37$ per cent error in $\theta_{\mathrm{bc}}^{\mathrm{E}}$ and uniform $T_{\mathrm{b}}$ at $z = 99$, and cannot represent coherent patch streaming.
+\item \textit{Supersonic $2\sigma$ streaming in \swiftcode:} Figure~\ref{fig:swift_dynamical}(d) compares self-consistent $2\sigma$ streaming ICs (\texttt{ft3\_128\_v2sig}) against cold equal-mass 3LPT ICs given a uniform $2\sigma$ CoM-conserving velocity boost at $z = 99$ (\texttt{leg\_boost\_128\_v2sig}). Self-consistent ICs track 3D streaming linear theory across $z = 99 \to 20$, matching $P_{\mathrm{b}}/P_{\mathrm{c}}$ at $k = 153\,h\,\mathrm{Mpc}^{-1}$ to $-0.9$ per cent at $z = 20$ ($-3.7$ per cent for $\epsilon = d/5$, with a $7.9\text{--}8.8$ per cent low-$k$ finite-box offset) and following the linear decay of the downwind cross-phase from $-1.61\,\mathrm{rad}$ ($z = 99$) to $-0.88\,\mathrm{rad}$ ($\epsilon = d/25$) and $-0.95\,\mathrm{rad}$ ($\epsilon = d/5$) vs.\ linear $-1.01\,\mathrm{rad}$ at $z = 20$. By contrast, applying the velocity boost only at $z = 99$ starts with $+313$ per cent excess baryon power at $k = 153\,h\,\mathrm{Mpc}^{-1}$ and zero phase shift ($\Delta\varphi_{\mathrm{bc}} = 0$), lags the linear phase throughout dark-ages infall ($-0.45$ vs.\ $-1.42\,\mathrm{rad}$ at $z = 60$; $-0.62$ vs.\ $-1.30\,\mathrm{rad}$ at $z = 45$), and still overpredicts $P_{\mathrm{b}}/P_{\mathrm{c}}$ at $z = 20$ by $+88$ per cent at $k = 153\,h\,\mathrm{Mpc}^{-1}$ and $+115$ per cent at $k = 199\,h\,\mathrm{Mpc}^{-1}$.
+\end{enumerate}
+
+% ----------------------------------------------------------------------------
+\subsection{Computational cost and memory footprint}
+\label{sec:val_cost}
+
+\begin{table}
+\centering
+\caption{Sequential 32-thread runtime and memory breakdown for $N = 128^3$-per-species \swiftcode\ IC generation on a single Intel Xeon Gold 5218 node (\texttt{gn001}), comparing standard cold \monofonic\ against finite-$T$ 2LPT and 3LPT in a large box ($L = 100\,h^{-1}\,\mathrm{Mpc}$, $z_{\mathrm{start}} = 49$) and a minihalo box ($L = 1\,h^{-1}\,\mathrm{Mpc}$, $z_{\mathrm{start}} = 99$, $V_{\mathrm{bc}} = 0$).}
+\label{tab:cost}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llrrrrr}
+\toprule
+Box & Mode & \classcode & Tables & LPT & Total & Peak RSS \\
+ & & [s] & [s] & [s] & [s] & [MB] \\
+\midrule
+$L = 100$ & Cold 2LPT       & $1.8$   & $0.0$ & $0.4$  & $5.6$   & $564$  \\
+($z=49$)  & Cold 3LPT       & $1.6$   & $0.0$ & $2.4$  & $6.6$   & $653$  \\
+          & Finite-$T$ 2LPT & $1.6$   & $0.1$ & $11.7$ & $37.4$  & $2002$ \\
+          & Finite-$T$ 3LPT & $1.6$   & $0.1$ & $61.8$ & $87.9$  & $3232$ \\
+\midrule
+$L = 1$   & Cold 3LPT       & $358.3$ & $0.0$ & $2.3$  & $363.3$ & $653$  \\
+($z=99$)  & Finite-$T$ 2LPT & $357.7$ & $0.1$ & $12.0$ & $371.9$ & $2007$ \\
+          & Finite-$T$ 3LPT & $360.2$ & $0.2$ & $55.8$ & $418.4$ & $3235$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Table~\ref{tab:cost} reports wall-clock timings and peak resident set size (RSS) for $128^3$-per-species runs executed sequentially on 32 threads of a single Intel Xeon Gold 5218 host (\texttt{gn001}). In single-fluid cold LPT, spatial and temporal dependencies factorize ($\phi^{(1)}(\kvec, a) = D_+(a)\varphi(\kvec)$), so quadratic and cubic spatial convolutions are evaluated once and multiplied by scalar growth factors ($2.4\,\mathrm{s}$ LPT time and $653\,\mathrm{MB}$ RSS for cold 3LPT). With thermal Jeans pressure, Compton coupling, and relative velocities, linear growth is scale- and species-dependent, so the nonlinear 2LPT and 3LPT gravitational, pressure, and thermal convolutions must be rebuilt from distinct mode-evolved fields at each of the $N_q = 8$ quadrature nodes, while holding the 2LPT state and two-step \texttt{ETD3-a} history in memory. Consequently, LPT field assembly takes $11.7\text{--}12.0\,\mathrm{s}$ ($2002\,\mathrm{MB}$ RSS) for finite-$T$ 2LPT and $55.8\text{--}61.8\,\mathrm{s}$ ($3232\,\mathrm{MB}$ RSS, $4.9\times$ cold RSS and $24\text{--}26\times$ cold LPT time) for finite-$T$ 3LPT, while isotropic SDIRK4(3) Green's-table precomputation takes $0.1\text{--}0.2\,\mathrm{s}$ (total run times include parallel HDF5 Lustre output). In $L = 1\,h^{-1}\,\mathrm{Mpc}$ minihalo runs, however, \classcode\ itself requires $\simeq 359\,\mathrm{s}$ to integrate Boltzmann hierarchies out to $k \sim 10^3\,h\,\mathrm{Mpc}^{-1}$ (scaling poorly beyond $\sim 8$ threads upstream), so finite-$T$ 2LPT and 3LPT add $2.4$ and $15.2$ per cent to the total runtime, respectively. When anisotropic supersonic streaming is enabled at $128^3$ with fine angular/Doppler sampling (\texttt{BaryonStreamingPhaseStep = 0.15}), storing complex $(k, \mu, q)$ 3LPT step-propagator tables increases peak memory to $14\,\mathrm{GB}$ ($2\sigma$, $N_q = 38$) and $27\,\mathrm{GB}$ ($3\sigma$, $N_q = 53$); relaxing \texttt{BaryonStreamingPhaseStep} to $0.3\text{--}0.5\,\mathrm{rad}$ reduces streaming table memory and precomputation time by a factor of $2\text{--}3$.
+
+% ============================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+Our results connect large-scale two-fluid N-body/SPH IC generation \citep{Hahn2021,Michaux2021,Elbers2022} with dark-ages and minihalo perturbation theory \citep{Naoz2005,Tseliakhovich2010,OLeary2012,AliHaimoud2014}:
+\begin{enumerate}
+\item \textit{Sub-Jeans hydrodynamical transients and lattice discreteness:} The \swiftcode\ evolution tests in Section~\ref{sec:val_swift} isolate three distinct failure modes of approximate small-scale ICs: $z = 0$ cold back-scaling produces negative gas masses that stall or crash SPH solvers; cold equal-mass ICs leave a $+19\text{--}27$ per cent baryon power excess even after evolving from $z = 99$ to $20$; and finite-$T$ equal-mass ICs on dual Bravais lattices lose $9\text{--}11$ per cent of their baryon power to two-lattice discreteness coupling. Combining forward post-decoupling trajectories with the Gaussian $k_{\mathrm{mass}}$ Wronskian mass filter avoids all three. Because \texttt{ft2\_128\_v0} and \texttt{ft3\_128\_v0} evolve within $0.16$ per cent of each other in $P_{\mathrm{b}}/P_{\mathrm{c}}$ down to $z = 20$, finite-$T$ 2LPT already suffices for most density-ratio applications at $z_{\mathrm{start}} \simeq 99$, while 3LPT provides an additional $57$-fold suppression of residual Eulerian vorticity and lower starting-redshift capability.
+\item \textit{Self-consistent streaming ICs vs.\ velocity boosts at $z_{\mathrm{start}}$:} Applying a uniform velocity offset at $z = 99$ omits integrated $1060 \ge z \ge 99$ advection damping and downwind phase lags, leaving nearly a factor-of-two excess in small-scale baryon power at $z = 20$ in \swiftcode. Moving-background LPT supplies the anisotropic density suppression, phase shift $\Delta\varphi_{\mathrm{bc}}$, and sound-speed wakes directly in the ICs.
+\item \textit{Remaining limitations:} Three approximations in the current implementation should be noted. First, relativistic \classcode\ metric residuals are added at $z_{\mathrm{start}}$ while intermediate quadrature slices remain Newtonian, which affects only horizon-scale nonlinear mode coupling in gigaparsec boxes; \texttt{ZeroRadiation = yes} and massive-neutrino Poisson clustering are likewise not supported in finite-$T$ mode. Second, omitting second-order tight-coupling photon velocity perturbations $u_\gamma^{(2)}$ leaves a $\sim 0.5$ per cent post-drag uncertainty in BAO-scale $D_{\mathrm{b}}^{(2)}$. Third, under $3\sigma$ streaming near $k \gtrsim 300\,h\,\mathrm{Mpc}^{-1}$, linear interpolation across \classcode's native $\Delta\ln k \approx 0.023$ grid introduces $\sim 1$ per cent Nyquist phase-averaging damping ($10^{-4}$ integrated particle rms effect).
+\end{enumerate}
+
+% ============================================================================
+\section{Conclusions}
+\label{sec:conclusions}
+
+We have formulated, implemented, and dynamically validated first-, second-, and third-order finite-temperature and streaming baryon--CDM Lagrangian perturbation theory in \monofonic. Our main conclusions are:
+\begin{enumerate}
+\item Initializing the compressible two-fluid LPT hierarchy forward from baryon kinematic decoupling ($z_{\mathrm{dec}} \simeq 1060$) avoids $D_+ \to 0$ relative-velocity slaving divergences, $z = 0$ Jeans back-scaling pathologies, and backward Compton amplification. Applying a parameter-free Gaussian Wronskian projection at $z_{\mathrm{start}}$ ($k_{\mathrm{mass}} = 98.8\,h\,\mathrm{Mpc}^{-1}$ at $z = 99$) preserves BAO-scale two-lattice compensation while keeping gas particle masses positive and bounded ($\sigma_{m_{\mathrm{b}}}/\bar{m}_{\mathrm{b}} = 2.44$ per cent, $m_{\mathrm{b},\min}/\bar{m}_{\mathrm{b}} = +0.906$ at $128^3$ in $L = 1\,h^{-1}\,\mathrm{Mpc}$).
+\item Across nested $128^3$ boxes spanning $L = 500$ to $1\,h^{-1}\,\mathrm{Mpc}$, finite-$T$ 2LPT and 3LPT \swiftcode\ particle loads reproduce the code's linear $P_{\mathrm{b}}/P_{\mathrm{c}}$ to $\le 0.85$ per cent for $k \le k_{\mathrm{Nyq}}/2$ and recover shared-Eulerian-grid relative-velocity divergence spectra $P_{\theta_{\mathrm{bc}}}^{\mathrm{E}}$ without the convective sweeping excess of 1LPT or the coordinate-mixing bias of Lagrangian-lattice differencing.
+\item Accounting for Compton thermalization and Case-B perturbed recombination ($\delta_T/\delta_{\mathrm{b}} \simeq 0.258 \to 0.245$ at $z = 99$) agrees with \classcode's \texttt{perturbed\_recombination = yes} mode to $< 0.08$ per cent on sub-horizon scales where \classcode\ converges ($k \le 14.0\,h\,\mathrm{Mpc}^{-1}$) and increases small-scale $P_{\mathrm{b}}/P_{\mathrm{c}}$ by $+0.84, +3.40,$ and $+8.00$ per cent at $k \simeq 100, 200,$ and $300\,h\,\mathrm{Mpc}^{-1}$ relative to \classcode's barotropic closure, as cross-checked to $\le 0.036$ per cent by a second stiff Radau ODE implementation.
+\item Extending the solver to 3LPT via \texttt{ETD3-a} step propagators in $a$ and cached $3/2$-padded real-space tensor contractions suppresses artificial non-perturbative Eulerian baryon vorticity by a factor of $57$ beyond 2LPT ($1.38\times 10^3$ relative to 1LPT), converges to $\sim 10^{-8}\text{--}10^{-6}$ at $N_q = 8$, and adds $2.4$ per cent (2LPT) to $15.2$ per cent (3LPT) to total runtime in \classcode-dominated $128^3$ minihalo runs.
+\item Evolved from $z = 99$ to $z = 20$ with \swiftcode\ (SPHENIX hydrodynamics), finite-$T$ 3LPT ICs follow \swiftcode-consistent adiabatic linear $P_{\mathrm{b}}/P_{\mathrm{c}}$ within $2.2$ per cent rms at $128^3$ ($0.94$ per cent rms at $64^3$) for $V_{\mathrm{bc}} = 0$ and reproduce both amplitude suppression and downwind phase evolution under $2\sigma$ supersonic streaming, whereas standard $z = 0$ legacy ICs stall on negative masses, cold equal-mass ICs retain $+19\text{--}27$ per cent sub-Jeans excess power, dual-lattice equal-mass ICs lose $9\text{--}11$ per cent power to discreteness coupling, and $z = 99$ velocity-boost ICs overpredict $z = 20$ streamed baryon power by $+88\text{--}115$ per cent.
+\end{enumerate}
+
+\section*{Data Availability}
+The finite-temperature 1LPT--3LPT \monofonic\ source code, CTest verification suite, and validation scripts are available in the \monofonic\ repository worktree associated with this study.
+
+\bibliographystyle{mnras}
+\bibliography{references}
+
+\appendix
+\section{Eulerian Vorticity and Kelvin's Circulation Cancellation}
+\label{app:vorticity}
+
+Here we show that the second term in equation~\eqref{eq:baroclinic_curl} cancels the coordinate-transformation Jacobian between Lagrangian and Eulerian curls at $\mathcal{O}(2)$ so that Eulerian vorticity $\bvec{\omega}_{\mathrm{E}}(\xvec, \tau) \equiv \nabla_{\xvec} \times \tilde{\uvec}_{\mathrm{b}}(\xvec, \tau)$ vanishes in the single-fluid barotropic limit ($\phi_{\mathrm{bc}}^{(1)} = 0$, $\delta_{c^2} = 0$) and is sourced at second order by the Biermann battery term $-\bar{w}_{\mathrm{b}}\nabla\delta_{c^2}^{(1)}\times\nabla\delta_{\mathrm{b}}^{(1)}$ (with the analogous $\mathcal{O}(3)$ conservative Jacobian leak cancelled by equation~\ref{eq:Q3_press} at 3LPT).
+
+Pulling back $\tilde{u}_{\mathrm{b}\,i}(\xvec, \tau) = \calD_{\tau,\mathrm{b}}\Psi_{\mathrm{b}\,i}(\qvec, \tau)$ via $\partial/\partial x_k = (\delta_{kj} - \phi_{\mathrm{b},jk}^{(1)})\partial/\partial q_j + \mathcal{O}(2)$, the Eulerian vorticity up to second order is
+\begin{equation}
+\omega_{\mathrm{E}\,m} = \varepsilon_{mki}\partial_k\big(\calD_{\tau,\mathrm{b}}\Psi_{\mathrm{b}\,i}^{(2)}\big) - \varepsilon_{mki}\phi_{\mathrm{b},jk}^{(1)}\partial_j\big(\calD_{\tau,\mathrm{b}}\phi_{\mathrm{b},i}^{(1)}\big),
+\label{eq:eul_vort_pullback}
+\end{equation}
+since $\varepsilon_{mki}\partial_k\phi_{\mathrm{b},i}^{(1)} = 0$. Applying $\calD_{\tau,\mathrm{b}} + \calH$ and using $(\calD_{\tau,\mathrm{b}} + \calH)\calD_{\tau,\mathrm{b}}\phi_{\mathrm{b},ij}^{(1)} = \beta\,\phi_{\mathrm{m},ij}^{(1)} - \bar{c}_{\mathrm{iso}}^2\partial_i\partial_j(\delta_{\mathrm{b}}^{(1)} + \delta_{c^2}^{(1)})$ (for negligible post-drag $\gamma_{\gamma\mathrm{b}}$) yields
+\begin{align}
+\frac{1}{a}\calD_{\tau,\mathrm{b}}\big(a\,\omega_{\mathrm{E}\,m}\big) &= \varepsilon_{mki}\partial_k\big(\calD_{\tau,\mathrm{b}}^2 + \calH\calD_{\tau,\mathrm{b}}\big)\Psi_{\mathrm{b}\,i}^{(2)} \nonumber\\
+&\quad - \varepsilon_{mki}\big(\calD_{\tau,\mathrm{b}}\phi_{\mathrm{b},jk}^{(1)}\big)\big(\calD_{\tau,\mathrm{b}}\phi_{\mathrm{b},ij}^{(1)}\big) \nonumber\\
+&\quad - \varepsilon_{mki}\phi_{\mathrm{b},jk}^{(1)}\Big[\beta\,\phi_{\mathrm{m},ij}^{(1)} - \bar{c}_{\mathrm{iso}}^2\partial_j\partial_i\big(\delta_{\mathrm{b}}^{(1)} + \delta_{c^2}^{(1)}\big)\Big].
+\label{eq:kelvin_step}
+\end{align}
+In equation~\eqref{eq:kelvin_step}, $\varepsilon_{mki} S_{jk} S_{ij} = 0$ for the symmetric Hessian $S_{ij} = \calD_{\tau,\mathrm{b}}\phi_{\mathrm{b},ij}^{(1)}$. Writing $\phi_{\mathrm{b},jk}^{(1)}\phi_{\mathrm{m},ij}^{(1)} = (\phi_{\mathrm{m},jk}^{(1)} + f_{\mathrm{c}}\phi_{\mathrm{bc},jk}^{(1)})\phi_{\mathrm{m},ij}^{(1)}$, the symmetric $\phi_{\mathrm{m}}\phi_{\mathrm{m}}$ contraction vanishes, while equation~\eqref{eq:S_grav_perp} supplies $\varepsilon_{mki}\partial_k\mathcal{A}_{\mathrm{grav,b}\,i}^{(2)} = +f_{\mathrm{c}}\beta\,\varepsilon_{mki}\phi_{\mathrm{bc},jk}^{(1)}\phi_{\mathrm{m},ij}^{(1)}$, cancelling $-f_{\mathrm{c}}\beta\,\varepsilon_{mki}\phi_{\mathrm{bc},jk}^{(1)}\phi_{\mathrm{m},ij}^{(1)}$. Likewise, substituting equation~\eqref{eq:baroclinic_curl} for $\varepsilon_{mki}\partial_k\mathcal{A}_{\mathrm{press}\,i}^{(2)}$ cancels $+\bar{c}_{\mathrm{iso}}^2\varepsilon_{mki}\phi_{\mathrm{b},jk}^{(1)}\partial_j\partial_i(\delta_{\mathrm{b}}^{(1)} + \delta_{c^2}^{(1)})$, leaving
+\begin{equation}
+\frac{1}{a(\tau)}\calD_{\tau,\mathrm{b}}\big[a(\tau)\,\bvec{\omega}_{\mathrm{E}}(\xvec, \tau)\big] = -\bar{c}_{\mathrm{iso}}^2(\tau)\,\nabla_{\qvec}\delta_{c^2}^{(1)} \times \nabla_{\qvec}\delta_{\mathrm{b}}^{(1)} + \mathcal{O}(3).
+\label{eq:biermann_exact}
+\end{equation}
+Thus two barotropic irrotational fluids remain irrotational in Eulerian space ($\bvec{\omega}_{\mathrm{E}} = \mathcal{O}(3)$ at 2LPT and $\mathcal{O}(4)$ once equation~\ref{eq:Q3_press} is included at 3LPT, even though their Lagrangian map carries $\Avec_\alpha^{(2,3)} \neq \bvec{0}$ whenever $\Psivec_{\mathrm{b}}^{(1)} \neq \Psivec_{\mathrm{c}}^{(1)}$ or $f_{\mathrm{b}}(k) \neq \mathrm{const}$), whereas non-barotropic sound-speed gradients ($\nabla\delta_{c^2}^{(1)} \times \nabla\delta_{\mathrm{b}}^{(1)} \neq \bvec{0}$) source physical Eulerian vorticity from second order onward.
+
+\bsp
+\label{lastpage}
+\end{document}

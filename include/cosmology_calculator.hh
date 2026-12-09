@@ -110,6 +110,8 @@ public:
 
     //! pointer to an instance of a transfer function plugin
     std::unique_ptr<TransferFunction_plugin> transfer_function_;
+    //! self-consistent finite-temperature & streaming baryon-CDM LPT solver
+    BaryonThermoLPTSolver baryon_thermo_lpt_;
 double Dnow_, Dplus_start_, Dplus_target_, astart_, atarget_;
 
 private:
@@ -388,6 +390,18 @@ public:
         
         double k_p = cosmo_param_["k_p"] / cosmo_param_["h"];
         tnorm_ = std::sqrt(2.0 * M_PI * M_PI * cosmo_param_["A_s"] * std::pow(1.0 / k_p, cosmo_param_["n_s"] - 1) / std::pow(2.0 * M_PI, 3.0));
+
+        if (cf.get_value_safe<bool>("setup", "DoBaryons", false) &&
+            cf.get_value_safe<bool>("setup", "DoBaryonFiniteTemp", false))
+        {
+            const auto *tpd = transfer_function_->get_thermo_perturb_data();
+            if (tpd == nullptr)
+            {
+                throw std::runtime_error("setup/DoBaryonFiniteTemp = yes requires cosmology/transfer = CLASS.");
+            }
+            const bool is_glass = (cf.get_value_safe<std::string>("setup", "ParticleLoad", "sc") == "glass");
+            baryon_thermo_lpt_.initialise(*tpd, cf, is_glass);
+        }
     }
 
     //! destructor

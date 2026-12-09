@@ -66,7 +66,10 @@ enum class fluid_component
   dx,
   dy,
   dz,
-  mass
+  mass,
+  temperature,
+  internal_energy,
+  sound_speed
 };
 enum class cosmo_species
 {
