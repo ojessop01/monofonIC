@@ -308,6 +308,8 @@ public:
     bool has_mass_perturbations() const noexcept { return use_mass_perturbations_; }
     bool dec_2lpt_baryon_growing() const noexcept { return dec_2lpt_baryon_growing_; }
     double gamma_minus_one() const noexcept { return gamma_gas_ - 1.0; }
+    //! baryon fraction of the two-fluid system, Omega_b / (Omega_b + Omega_c)
+    double baryon_fraction() const noexcept { return f_b_; }
     int num_mu_points() const noexcept { return n_mu_; }
     int num_quad_points() const noexcept { return n_quad_; }
 

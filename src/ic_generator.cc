@@ -289,6 +289,10 @@ int run( config_file& the_config )
     }
     const bool bDoBaryon3LPT = bDoBaryonFiniteTemp && !bFTHybrid && (LPTorder > 2) && the_cosmo_calc->baryon_thermo_lpt_.has_3lpt();
     const bool bUseLegacyCold3LPT = (LPTorder > 2) && !bDoBaryon3LPT && (!bDoBaryonFiniteTemp || ft_accum_3);
+    if (bDoBaryonFiniteTemp && (fnl != 0.0 || gnl != 0.0)) {
+        // the finite-T species fields are built from the Gaussian white noise, not from the modified phi
+        throw std::runtime_error("cosmology/fnl and cosmology/gnl are not supported with setup/DoBaryonFiniteTemp = yes.");
+    }
     if (bDoBaryonFiniteTemp) {
         music::ilog << "Baryon finite-temperature & sound-speed LPT is " << colors::CONFIG_VALUE << "enabled" << colors::RESET << std::endl;
         if (bFTCoM) {
@@ -843,6 +847,11 @@ int run( config_file& the_config )
         }
     }
 
+    if (plane_wave_state.context.enabled && bDoBaryonFiniteTemp)
+    {
+        // the plane wave only modifies phi; the finite-T species fields would ignore it
+        throw std::runtime_error("The plane-wave test mode is not supported with setup/DoBaryonFiniteTemp = yes.");
+    }
     if (plane_wave_state.context.enabled && CONFIG::MPI_task_rank == 0)
     {
         music::ilog << "Plane-wave growth factors: "
@@ -865,7 +874,8 @@ int run( config_file& the_config )
         PaddedWorkspace<real_t> PW({ngrid, ngrid, ngrid}, {boxlen, boxlen, boxlen}, false);
 #endif
         const auto &ft = the_cosmo_calc->baryon_thermo_lpt_;
-        const real_t fb = the_cosmo_calc->cosmo_param_["f_b"];
+        // the solver's two-fluid fraction Omega_b / Omega_cb; cosmo_param_["f_b"] = Omega_b / Omega_m differs with massive neutrinos
+        const real_t fb = real_t(ft.baryon_fraction());
         const real_t fc = real_t(1.0) - fb;
 
         wtime = get_wtime();
@@ -981,7 +991,7 @@ int run( config_file& the_config )
         cross_T_mu_o2.reset();
         music::ilog << std::setw(70) << std::setfill(' ') << std::right << "took : " << std::setw(8) << get_wtime() - wtime << "s" << std::endl;
 
-        if (LPTorder > 1 && (ft_accum_2 || ft_accum_3) && !bFTHybrid)
+        if (LPTorder > 1 && (ft_accum_2 || run_3lpt) && !bFTHybrid)
         {
             wtime = get_wtime();
             music::ilog << colors::SYM_CHECK << " " << colors::TASK_NAME
@@ -1603,8 +1613,13 @@ int run( config_file& the_config )
             auto pad_phib_lap = [&]() -> PaddedLease {
                 q_phim.FourierTransformForward();
                 q_phibc.FourierTransformForward();
+                // sum of gradient^2 rather than laplacian(): equals the trace of pad_phib_hess6 also on the Nyquist planes,
+                // where gradient() is zero but laplacian() is not (the Cayley-Hamilton terms in the 3LPT pressure need this)
                 return pad_kfunc([&](size_t i, size_t j, size_t k) -> ccomplex_t {
-                    return q_phim.laplacian({i, j, k}) * phib_kelem(i, j, k);
+                    const ccomplex_t gx = q_phim.gradient(0, {i, j, k});
+                    const ccomplex_t gy = q_phim.gradient(1, {i, j, k});
+                    const ccomplex_t gz = q_phim.gradient(2, {i, j, k});
+                    return (gx * gx + gy * gy + gz * gz) * phib_kelem(i, j, k);
                 });
             };
 
@@ -2153,9 +2168,12 @@ int run( config_file& the_config )
                             const real_t dg = r_dg->relem(idx);
                             const real_t xee = has_pr_global ? (c_xe_from_mu * r_dmu->relem(idx)) : real_t(0.0);
                             const real_t dGamma1 = dg + xee;
+                            // Compton: Gamma ~ (1+dg)(1+xee), T_gamma ~ (1+dg)^(1/4); the exact quadratic terms are
+                            // dGamma1 (R dg/4 - dT) + (R-1) dg xee - (3R/32) dg^2
                             r_hpi->relem(idx) = gm1_r * (r_hpi->relem(idx) + dt * r_Ddb->relem(idx)) +
                                                 gC_H_r * dGamma1 * (real_t(0.25) * RTg * dg - dt) +
-                                                gC_Hm1_r * dg * (real_t(0.375) * dg + xee);
+                                                gC_Hm1_r * dg * xee -
+                                                gC_H_r * RTg * real_t(3.0 / 32.0) * dg * dg;
                         }
                         PW.real_to_unpad_k(*r_hpi, op::assign_to(*out.s2_temp));
                     }
@@ -3374,6 +3392,13 @@ int run( config_file& the_config )
                         for (size_t j = 0; j < rho.size(1); ++j)
                             for (size_t k = 0; k < rho.size(2); ++k)
                                 n_nonpos += (1.0 + C_species * rho.relem(i, j, k) <= 0.0) ? 1 : 0;
+                    #if defined(USE_MPI)
+                    // every rank must take the same branch: the ones without bad cells would otherwise hang in set_masses
+                    unsigned long long local_nonpos = static_cast<unsigned long long>(n_nonpos);
+                    unsigned long long global_nonpos = 0;
+                    MPI_Allreduce(&local_nonpos, &global_nonpos, 1, MPI_UNSIGNED_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
+                    n_nonpos = static_cast<size_t>(global_nonpos);
+                    #endif
                     if (n_nonpos > 0) {
                         throw std::runtime_error("BaryonFiniteTempCoMDisplacement: " + std::to_string(n_nonpos) +
                                                  " particles would get non-positive masses (delta_bc too large at this "
