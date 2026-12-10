@@ -39,6 +39,7 @@ namespace particle
         size_t num_p, off_p;
         grid_interpolate<1, field_t> interp_;
         std::vector<vec3> glass_posr;
+        std::vector<size_t> glass_id; //!< tile * (particles in glass file) + index in glass file (MPI only)
 
         glass_loader( config_file& cf, const field_t &field )
         : num_p(0), off_p(0), interp_( field )
@@ -81,6 +82,7 @@ namespace particle
 
             // Determine how many base glass particles this rank will receive
             const size_t my_base_count = base_chunk + (static_cast<size_t>(myrank) < remainder ? 1 : 0);
+            const size_t my_base_offset = static_cast<size_t>(myrank) * base_chunk + std::min(static_cast<size_t>(myrank), remainder);
 
             // Allocate space for local base glass particles
             std::vector<real_t> local_base_glass(my_base_count * 3);
@@ -122,6 +124,7 @@ namespace particle
 
             // Now tile the local base glass particles
             glass_posr.assign(my_base_count * ntiles3, {0.0, 0.0, 0.0});
+            glass_id.assign(my_base_count * ntiles3, 0);
 
             std::array<real_t, 3> ng({real_t(field.n_[0]), real_t(field.n_[1]), real_t(field.n_[2])});
 
@@ -138,11 +141,12 @@ namespace particle
                     glass_posr[idx][0] = std::fmod((local_base_glass[3 * ibase + 0] / lglassbox + real_t(tile_x)) / ntiles * ng[0] + ng[0], ng[0]);
                     glass_posr[idx][1] = std::fmod((local_base_glass[3 * ibase + 1] / lglassbox + real_t(tile_y)) / ntiles * ng[1] + ng[1], ng[1]);
                     glass_posr[idx][2] = std::fmod((local_base_glass[3 * ibase + 2] / lglassbox + real_t(tile_z)) / ntiles * ng[2] + ng[2], ng[2]);
+                    glass_id[idx] = itile * np_in_file + my_base_offset + ibase;
                 }
             }
 
             // Apply spatial domain decomposition
-            interp_.domain_decompose_pos(glass_posr);
+            interp_.domain_decompose_pos(glass_posr, glass_id);
 
             num_p = glass_posr.size();
             std::vector<size_t> all_num_p( MPI::get_size(), 0 );
@@ -206,6 +210,16 @@ namespace particle
         size_t offset() const noexcept
         {
             return off_p;
+        }
+
+        //! index of local particle i in the tiled glass, independent of the number of MPI tasks
+        size_t id( size_t i ) const noexcept
+        {
+#if defined(USE_MPI)
+            return glass_id[i];
+#else
+            return i;
+#endif
         }
     };
 

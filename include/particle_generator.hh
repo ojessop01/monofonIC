@@ -290,11 +290,11 @@ namespace particle
                 {
                     if (b64ids)
                     {
-                        particles_.set_id64(i, IDoffset + i + glass_ptr_->offset());
+                        particles_.set_id64(i, IDoffset + glass_ptr_->id(i));
                     }
                     else
                     {
-                        particles_.set_id32(i, IDoffset + i + glass_ptr_->offset());
+                        particles_.set_id32(i, IDoffset + glass_ptr_->id(i));
                     }
                 }
             }
@@ -379,8 +379,8 @@ namespace particle
                 const real_t pmeanmass = munit / global_num_particles_;
 
                 bool bmass_negative = false;
-                real_t mean_pm = 0.0;//field.mean() * pmeanmass;
-                real_t std_pm  = 0.0; //field.std()  * pmeanmass;
+                double mean_pm = 0.0;//field.mean() * pmeanmass;
+                double std_pm  = 0.0; //field.std()  * pmeanmass;
 
                 // read out values from phase shifted field and set assoc. particle's value
                 for (size_t i = 0, ipcount = 0; i < field.size(0); ++i)
@@ -420,7 +420,7 @@ namespace particle
                 #endif
                 mean_pm /= global_num_particles_;
                 std_pm /= global_num_particles_;
-                std_pm -= mean_pm*mean_pm;
+                std_pm = std::sqrt(std::max(0.0, std_pm - mean_pm*mean_pm));
                 
                 // diagnostics
                 music::ilog << "Particle Mass :  mean/munit = " << mean_pm/munit  << " ; fractional RMS = " << std_pm / mean_pm * 100.0 << "%" << std::endl;

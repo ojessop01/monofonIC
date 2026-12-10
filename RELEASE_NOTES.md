@@ -15,6 +15,43 @@
 - **Change:** the 3LPT potentials are combined for particle output and grids are allocated later
   and released earlier during output. Peak memory relative to v1.2b (384³): 0.84 (2LPT) and 0.91
   (3LPT) with field output, 0.74 and 0.66 with SWIFT output.
+- **Glass particle load with MPI**: particle IDs no longer depend on the number of MPI tasks; they
+  are now the same as in a serial run. Positions and masses are unchanged.
+- **Eulerian field output** (`generic` with `generic_out_eulerian`, `grafic2` baryons): hbar now uses
+  the largest potential difference of the whole grid; it missed the last slab of every MPI task and
+  depended on the task count. 16³ test: hbar 28.57 -> 30.93, fields change by 5–7% rms.
+- **PLT builds** (`-DENABLE_PLT=ON`): the PLT velocity correction is the mode growth rate alpha
+  instead of 1/alpha. Per mode the velocity changes by alpha², e.g. 1.13 at the sc Nyquist wave
+  number along an axis and 0.25 at the corner (32³ PLT mesh). Builds without PLT are unaffected.
+
+### Other changes
+
+- **Fix:** glass loads with MPI handle up to 2^31-1 particles per task (was about 7e8, beyond which
+  the exchange overflowed silently) and stop with an error above.
+- **Fix:** Fourier interpolation between grids of different size no longer deadlocks or reads out of
+  bounds when upsampling by more than 2x, and sends all data of complex grids under MPI.
+- **Fix:** `Grid_FFT::zero_DC_mode()` in real space under MPI subtracts the global mean (it divided
+  the global sum by the local size); `Grid_FFT::dealias()` uses the grid's own Nyquist wave number.
+- **Fix:** the error column of the sampled power spectrum files (`*_powerspec_sampled_*.txt`,
+  testing outputs) was mis-scaled and mostly NaN.
+- **Fix:** grid HDF5 output (testing modes, plane-wave diagnostics) stops with an error when the
+  file or dataset cannot be created, instead of printing HDF5 errors and continuing.
+- **Fix:** the particle mass diagnostic ("fractional RMS") of masked particle loads printed the
+  variance instead of the RMS; for uniform masses it printed NaN.
+- **Fix:** `particle_container::get_local_offset()` returned the local particle count instead of the
+  offset of the task's first particle (no caller in monofonIC).
+- **Change:** a warning is printed when a constraint field is combined with `DoFixing` or
+  `DoInversion`, which also act on the constrained modes; the constraint file format is documented
+  in `example.conf`.
+- **Change:** Eulerian field output warns that it ignores 3LPT, `DoBaryonVrel` and the anisotropic
+  velocity factors of external tides.
+- **Change:** the sampled power spectra of field outputs are written per species
+  (`*_input_powerspec_sampled_SPT_{dm,baryon}.txt`, `..._evolved_semiclassical_{dm,baryon}.txt`);
+  the SPT one is now named like the other outputs (it went to the working directory) and the baryon
+  file no longer overwrites the dark matter one.
+- **Fix:** the densities of the testing mode `potentials_and_densities` (`delta`, `delta2`, `delta3`)
+  and the plane-wave `delta_amplitude` now use delta = -nabla^2 phi as the ICs; they had the opposite
+  sign. Reference of `test_lpt_terms` updated (only these three datasets change sign).
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.

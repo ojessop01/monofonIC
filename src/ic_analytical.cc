@@ -136,8 +136,9 @@ bool configure_plane_wave(config_file &cfg,
         }
         else
         {
+            // delta = -nabla^2 phi as in the ICs
             const double delta_amplitude = cfg.get_value_safe<double>(section, "delta_amplitude", 1.0);
-            phi_amplitude = -delta_amplitude / k_squared;
+            phi_amplitude = delta_amplitude / k_squared;
         }
     }
     else
@@ -148,7 +149,7 @@ bool configure_plane_wave(config_file &cfg,
 
     const double k_norm = std::sqrt(k_squared);
     const double delta_amplitude = (state.context.model == 0)
-                                       ? -phi_amplitude * k_squared
+                                       ? phi_amplitude * k_squared
                                        : std::numeric_limits<double>::quiet_NaN();
     const double psi_amplitude = (state.context.model == 0)
                                      ? phi_amplitude * k_norm

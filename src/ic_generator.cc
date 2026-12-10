@@ -23,6 +23,7 @@
 
 #include <ic_analytical.hh>
 #include <ic_generator.hh>
+#include <grid_ghosts.hh>
 #include <particle_generator.hh>
 #include <particle_plt.hh>
 
@@ -405,6 +406,7 @@ int run( config_file& the_config )
     // TODO: move to separate routine
     //--------------------------------------------------------------------
     if( bAddConstrainedModes ){
+        // the grid size is replaced by that of the cubic dataset in the file
         Grid_FFT<real_t,false> cwnoise({8,8,8}, {boxlen,boxlen,boxlen});
         cwnoise.Read_from_HDF5( the_config.get_value<std::string>("random", "ConstraintFieldFile"), 
                 the_config.get_value<std::string>("random", "ConstraintFieldName") );
@@ -460,6 +462,11 @@ int run( config_file& the_config )
         // music::ilog << "  ... new field: re <w>=" << nrs1/count << " <w^2>-<w>^2=" << nrs2/count-nrs1*nrs1/count/count << std::endl;
         // music::ilog << "  ... new field: im <w>=" << nis1/count << " <w^2>-<w>^2=" << nis2/count-nis1*nis1/count/count << std::endl;
         music::ilog << "White noise field large-scale modes overwritten with external field." << std::endl;
+        if( bDoFixing || bDoInversion ){
+            music::wlog << "DoFixing/DoInversion are applied after the constraints: the constrained modes are"
+                        << (bDoFixing? " amplitude-fixed" : "") << ((bDoFixing && bDoInversion)? " and" : "")
+                        << (bDoInversion? " inverted" : "") << " too." << std::endl;
+        }
     }
 
     //--------------------------------------------------------------------
@@ -882,6 +889,9 @@ int run( config_file& the_config )
             C_species = 0.0;
         }
 
+        // species name in diagnostic output file names
+        const std::string species_tag = (this_species == cosmo_species::baryon)? "baryon" : "dm";
+
         // main loop block
         {
             std::unique_ptr<particle::lattice_generator<Grid_FFT<real_t>>> particle_lattice_generator_ptr;
@@ -945,6 +955,13 @@ int run( config_file& the_config )
                 //======================================================================
                 // use QPT to get density and velocity fields
                 //======================================================================
+                if( LPTorder > 2 )
+                    music::wlog << "Eulerian field output uses at most 2LPT, 3LPT terms are ignored." << std::endl;
+                if( bDoLinearBCcorr && this_species == cosmo_species::baryon )
+                    music::wlog << "Eulerian field output ignores the baryon relative velocity (DoBaryonVrel)." << std::endl;
+                if( bAddExternalTides )
+                    music::wlog << "Eulerian field output ignores the anisotropic velocity factors of the external tides." << std::endl;
+
                 Grid_FFT<ccomplex_t> psi({ngrid, ngrid, ngrid}, {boxlen, boxlen, boxlen});
                 Grid_FFT<real_t> rho({ngrid, ngrid, ngrid}, {boxlen, boxlen, boxlen});
 
@@ -973,16 +990,18 @@ int run( config_file& the_config )
 
                 real_t maxdphi = -1.0;
 
+                // phi with the first slab of the next task (or the periodic copy) as ghost
+                grid_with_ghosts<1, false, true, Grid_FFT<real_t>> gphi( phi );
+
                 #pragma omp parallel for reduction(max:maxdphi)
-                for( size_t i=0; i<phi.size(0)-1; ++i ){
-                    size_t ir = (i+1)%phi.size(0);
+                for( size_t i=0; i<phi.size(0); ++i ){
                     for( size_t j=0; j<phi.size(1); ++j ){
                         size_t jr = (j+1)%phi.size(1);    
                         for( size_t k=0; k<phi.size(2); ++k ){
                             size_t kr = (k+1)%phi.size(2);
                             auto phic = phi.relem(i,j,k);
 
-                            auto dphixr = std::fabs(phi.relem(ir,j,k) - phic);
+                            auto dphixr = std::fabs(gphi.relem(i+1,j,k) - phic);
                             auto dphiyr = std::fabs(phi.relem(i,jr,k) - phic);
                             auto dphizr = std::fabs(phi.relem(i,j,kr) - phic);
                             
@@ -1041,7 +1060,7 @@ int run( config_file& the_config )
                 }, psi);
 
                 the_output_plugin->write_grid_data( rho, this_species, fluid_component::density );
-                rho.Write_PowerSpectrum(the_config.get_path_relative_to_config("input_powerspec_sampled_evolved_semiclassical.txt"));
+                rho.Write_PowerSpectrum(the_config.get_path_relative_to_config("input_powerspec_sampled_evolved_semiclassical_" + species_tag + ".txt"));
                 rho.FourierTransformBackward();
                 
                 //======================================================================
@@ -1291,7 +1310,7 @@ int run( config_file& the_config )
                     if( bLastSpecies ){
                         phi.reset();
                     }
-                    tmp.Write_PowerSpectrum("input_powerspec_sampled_SPT.txt");
+                    tmp.Write_PowerSpectrum(the_config.get_path_relative_to_config("input_powerspec_sampled_SPT_" + species_tag + ".txt"));
                     tmp.FourierTransformBackward();
                     the_output_plugin->write_grid_data( tmp, this_species, fluid_component::density );
                     if( bLastSpecies ){

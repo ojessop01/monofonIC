@@ -295,10 +295,11 @@ void Grid_FFT<data_t, bdistributed>::FourierInterpolateCopyTo( grid_fft_t &grid_
 #if !defined(USE_MPI)
 
     // determine effective Nyquist modes representable by both fields and their locations in array
+    // (signed, since grid_from.n_ - grid_to.n_/2 is negative when upsampling by more than 2x)
     size_t fny0_left  = std::min(grid_from.n_[0] / 2, grid_to.n_[0] / 2);
-    size_t fny0_right = std::max(grid_from.n_[0] - grid_to.n_[0] / 2, grid_from.n_[0] / 2);
+    size_t fny0_right = std::max<ptrdiff_t>(ptrdiff_t(grid_from.n_[0]) - ptrdiff_t(grid_to.n_[0] / 2), grid_from.n_[0] / 2);
     size_t fny1_left  = std::min(grid_from.n_[1] / 2, grid_to.n_[1] / 2);
-    size_t fny1_right = std::max(grid_from.n_[1] - grid_to.n_[1] / 2, grid_from.n_[1] / 2);
+    size_t fny1_right = std::max<ptrdiff_t>(ptrdiff_t(grid_from.n_[1]) - ptrdiff_t(grid_to.n_[1] / 2), grid_from.n_[1] / 2);
     size_t fny2_left  = std::min(grid_from.n_[2] / 2, grid_to.n_[2] / 2);
     // size_t fny2_right = std::max(grid_from.n_[2] - grid_to.n_[2] / 2, grid_from.n_[2] / 2);
 
@@ -370,19 +371,17 @@ void Grid_FFT<data_t, bdistributed>::FourierInterpolateCopyTo( grid_fft_t &grid_
         if( offsets_recv[i+1] < offsets_recv[i] + sizes_recv[i] ) offsets_recv[i+1] = offsets_recv[i] + sizes_recv[i];
     }
 
-    const MPI_Datatype datatype =
-        (typeid(data_t) == typeid(float)) ? MPI_C_FLOAT_COMPLEX 
-        : (typeid(data_t) == typeid(double)) ? MPI_C_DOUBLE_COMPLEX 
-        : (typeid(data_t) == typeid(long double)) ? MPI_C_LONG_DOUBLE_COMPLEX
-        : MPI_BYTE;
+    // Fourier space elements are ccomplex_t for both real and complex grids
+    const MPI_Datatype datatype = MPI::get_datatype<ccomplex_t>();
 
     const size_t slicesz = grid_from.size(1) * grid_from.size(3);
 
     // determine effective Nyquist modes representable by both fields and their locations in array
+    // (signed, since grid_from.n_ - grid_to.n_/2 is negative when upsampling by more than 2x)
     const size_t fny0_left  = std::min(grid_from.n_[1] / 2, grid_to.n_[1] / 2);
-    const size_t fny0_right = std::max(grid_from.n_[1] - grid_to.n_[1] / 2, grid_from.n_[1] / 2);
+    const size_t fny0_right = std::max<ptrdiff_t>(ptrdiff_t(grid_from.n_[1]) - ptrdiff_t(grid_to.n_[1] / 2), grid_from.n_[1] / 2);
     const size_t fny1_left  = std::min(grid_from.n_[0] / 2, grid_to.n_[0] / 2);
-    const size_t fny1_right = std::max(grid_from.n_[0] - grid_to.n_[0] / 2, grid_from.n_[0] / 2);
+    const size_t fny1_right = std::max<ptrdiff_t>(ptrdiff_t(grid_from.n_[0]) - ptrdiff_t(grid_to.n_[0] / 2), grid_from.n_[0] / 2);
     const size_t fny2_left  = std::min(grid_from.n_[2] / 2, grid_to.n_[2] / 2);
     // size_t fny2_right = std::max(grid_from.n_[2] - grid_to.n_[2] / 2, grid_from.n_[2] / 2);
 
@@ -669,6 +668,16 @@ void Grid_FFT<data_t, bdistributed>::Read_from_HDF5(const std::string Filename, 
     }
 }
 
+//! stop with an error if an HDF5 call returned an invalid identifier
+static void check_hdf5_id(hid_t id, const std::string &what, const std::string &fname)
+{
+    if (id < 0)
+    {
+        music::elog << "Could not " << what << " \'" << fname << "\'." << std::endl;
+        throw std::runtime_error("could not " + what + " \'" + fname + "\'");
+    }
+}
+
 template <typename data_t, bool bdistributed>
 void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::string datasetname) const
 {
@@ -686,6 +695,7 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
             create_hdf5(fname);
 
         file_id = H5Fopen(fname.c_str(), H5F_ACC_RDWR, plist_id);
+        check_hdf5_id(file_id, "open HDF5 file", fname);
 
         for (int i = 0; i < 3; ++i)
             count[i] = size(i);
@@ -707,6 +717,7 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
         dset_id = H5Dcreate2(file_id, datasetname.c_str(), dtype_id, filespace,
                              H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
         H5Sclose(filespace);
+        check_hdf5_id(dset_id, "create dataset \'" + datasetname + "\' in HDF5 file", fname);
 
         hsize_t slice_sz = size(1) * size(2);
 
@@ -760,6 +771,7 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
             dset_id = H5Dcreate2(file_id, datasetname.c_str(), dtype_id, filespace,
                                  H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
             H5Sclose(filespace);
+            check_hdf5_id(dset_id, "create dataset \'" + datasetname + "\' in HDF5 file", fname);
 
             count[0] = 1;
 
@@ -789,10 +801,9 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
             }
 
             H5Dclose(dset_id);
-
-            delete[] buf;
         }
 
+        delete[] buf;
         H5Fclose(file_id);
         return;
     }
@@ -867,6 +878,7 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
         // file_id = H5Fcreate( fname.c_str(), H5F_ACC_RDWR, H5P_DEFAULT,
         // H5P_DEFAULT );
         file_id = H5Fopen(fname.c_str(), H5F_ACC_RDWR, plist_id);
+        check_hdf5_id(file_id, "open HDF5 file", fname);
 
         for (int i = 0; i < 3; ++i)
             count[i] = size(i);
@@ -906,6 +918,7 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
                          H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
     H5Sclose(filespace);
 #endif
+        check_hdf5_id(dset_id, "create or open dataset \'" + datasetname + "\' in HDF5 file", fname);
 
         hsize_t slice_sz = size(1) * size(2);
 
@@ -993,6 +1006,7 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
                              H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
         H5Sclose(filespace);
 #endif
+            check_hdf5_id(dset_id, "create or open dataset \'" + datasetname + "\' in HDF5 file", fname);
 
 #if defined(USE_MPI) && defined(USE_MPI_IO)
             // H5Pclose( plist_id );
@@ -1038,10 +1052,9 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
 #endif
 
             H5Dclose(dset_id);
-
-            delete[] buf;
         }
 
+        delete[] buf;
         H5Fclose(file_id);
 
 #if defined(USE_MPI) && !defined(USE_MPI_IO)
@@ -1205,9 +1218,11 @@ void Grid_FFT<data_t, bdistributed>::Compute_PowerSpectrum(std::vector<double> &
     {
         if (bin_count[i] > 0)
         {
+            // mean and standard error of the mean of |delta_k|^2, then scaled to P(k)
+            const double mean = bin_P[i] / bin_count[i];
             bin_k[i] /= bin_count[i];
-            bin_P[i] = bin_P[i] / bin_count[i] * volfac * fftfac;
-            bin_eP[i] = std::sqrt(bin_eP[i] / bin_count[i] - bin_P[i] * bin_P[i]) / std::sqrt(bin_count[i]) * volfac * fftfac;
+            bin_P[i] = mean * volfac * fftfac;
+            bin_eP[i] = std::sqrt(std::max(0.0, bin_eP[i] / bin_count[i] - mean * mean)) / std::sqrt(bin_count[i]) * volfac * fftfac;
         }
     }
 }
