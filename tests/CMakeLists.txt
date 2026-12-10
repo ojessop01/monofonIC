@@ -163,6 +163,68 @@ add_regression_test(
     test_lpt_terms.hdf5
 )
 
+if(ENABLE_CLASS)
+    configure_file(
+        "${TEST_CONFIG_DIR}/test_2lpt_baryons_finitetemp_swift.conf"
+        "${CMAKE_CURRENT_BINARY_DIR}/test_2lpt_baryons_finitetemp_swift.conf"
+        COPYONLY
+    )
+    add_test(
+        NAME test_2lpt_baryons_finitetemp_swift
+        COMMAND ${CMAKE_COMMAND}
+            -DMONOFONIC_EXECUTABLE=$<TARGET_FILE:monofonIC>
+            -DCONFIG_FILE=${CMAKE_CURRENT_BINARY_DIR}/test_2lpt_baryons_finitetemp_swift.conf
+            -DOUTPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/test_2lpt_baryons_finitetemp_swift.hdf5
+            -DTHERMO_FILE=${CMAKE_CURRENT_BINARY_DIR}/test_2lpt_baryons_finitetemp_swift_input_thermo_transfer.txt
+            -DCHECK_SCRIPT=${TEST_SCRIPT_DIR}/test_finite_temp_baryon_lpt.py
+            -DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/run_finite_temp_test.cmake
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+    )
+    set_tests_properties(test_2lpt_baryons_finitetemp_swift PROPERTIES
+        TIMEOUT 300
+        LABELS "regression;finite-temp"
+    )
+    message(STATUS "Test test_2lpt_baryons_finitetemp_swift: Registered")
+
+    configure_file(
+        "${TEST_CONFIG_DIR}/test_3lpt_baryons_finitetemp_swift.conf"
+        "${CMAKE_CURRENT_BINARY_DIR}/test_3lpt_baryons_finitetemp_swift.conf"
+        COPYONLY
+    )
+    add_test(
+        NAME test_3lpt_baryons_finitetemp_swift
+        COMMAND ${CMAKE_COMMAND}
+            -DMONOFONIC_EXECUTABLE=$<TARGET_FILE:monofonIC>
+            -DCONFIG_FILE=${CMAKE_CURRENT_BINARY_DIR}/test_3lpt_baryons_finitetemp_swift.conf
+            -DOUTPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/test_3lpt_baryons_finitetemp_swift.hdf5
+            -DTHERMO_FILE=${CMAKE_CURRENT_BINARY_DIR}/test_3lpt_baryons_finitetemp_swift_input_thermo_transfer.txt
+            -DCHECK_SCRIPT=${TEST_SCRIPT_DIR}/test_finite_temp_baryon_lpt.py
+            -DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/run_finite_temp_test.cmake
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+    )
+    set_tests_properties(test_3lpt_baryons_finitetemp_swift PROPERTIES
+        TIMEOUT 300
+        LABELS "regression;finite-temp"
+    )
+    message(STATUS "Test test_3lpt_baryons_finitetemp_swift: Registered")
+
+    add_test(
+        NAME test_3lpt_pressure_and_orders
+        COMMAND ${Python3_EXECUTABLE}
+            ${TEST_SCRIPT_DIR}/test_3lpt_pressure_and_orders.py
+            $<TARGET_FILE:monofonIC>
+            ${CMAKE_CURRENT_BINARY_DIR}/work_3lpt_pressure_orders
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+    )
+    set_tests_properties(test_3lpt_pressure_and_orders PROPERTIES
+        TIMEOUT 600
+        LABELS "regression;finite-temp"
+    )
+    message(STATUS "Test test_3lpt_pressure_and_orders: Registered")
+endif()
+
 add_plane_wave_test(
     test_plane_wave_model1
     test_plane_wave_model1.conf
@@ -233,6 +295,7 @@ if(MPI_CXX_FOUND)
     set_tests_properties(test_mpi_consistency PROPERTIES
         TIMEOUT 600  # 10 minute timeout (runs multiple times)
         LABELS "mpi;regression"
+        ENVIRONMENT "MPIRUN=${MPIEXEC_EXECUTABLE}"
     )
 
     message(STATUS "Test test_mpi_consistency: Registered (tests with 1, 2, and 4 MPI tasks)")
@@ -250,6 +313,7 @@ if(MPI_CXX_FOUND)
     set_tests_properties(test_mpi_consistency_3lpt PROPERTIES
         TIMEOUT 600
         LABELS "mpi;regression"
+        ENVIRONMENT "MPIRUN=${MPIEXEC_EXECUTABLE}"
     )
     message(STATUS "Test test_mpi_consistency_3lpt: Registered (tests with 1, 2, and 4 MPI tasks)")
 

@@ -302,6 +302,16 @@ public:
       }
     }
 
+    if (s == cosmo_species::baryon && pc.bhas_individual_thermo_) {
+      if (this->has_64bit_reals()) {
+        HDFWriteDataset(this_fname_, "PartType0/InternalEnergy", pc.u64_);
+        HDFWriteDataset(this_fname_, "PartType0/SoundSpeed", pc.cs64_);
+      } else {
+        HDFWriteDataset(this_fname_, "PartType0/InternalEnergy", pc.u32_);
+        HDFWriteDataset(this_fname_, "PartType0/SoundSpeed", pc.cs32_);
+      }
+    }
+
     // std::cout << ">>>A> " << header_.npart[sid] << std::endl;
   }
 };

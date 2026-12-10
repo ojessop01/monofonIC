@@ -1,0 +1,26 @@
+if(EXISTS "${OUTPUT_FILE}")
+    file(REMOVE "${OUTPUT_FILE}")
+endif()
+
+execute_process(
+    COMMAND "${MONOFONIC_EXECUTABLE}" "${CONFIG_FILE}"
+    RESULT_VARIABLE RUN_RESULT
+    OUTPUT_VARIABLE RUN_OUT
+    ERROR_VARIABLE RUN_ERR
+)
+
+if(NOT RUN_RESULT EQUAL 0)
+    message(FATAL_ERROR "monofonIC failed with code ${RUN_RESULT}:\n${RUN_OUT}\n${RUN_ERR}")
+endif()
+
+execute_process(
+    COMMAND "${PYTHON_EXECUTABLE}" "${CHECK_SCRIPT}" "${OUTPUT_FILE}" "${THERMO_FILE}"
+    RESULT_VARIABLE CHECK_RESULT
+    OUTPUT_VARIABLE CHECK_OUT
+    ERROR_VARIABLE CHECK_ERR
+)
+
+message(STATUS "${CHECK_OUT}")
+if(NOT CHECK_RESULT EQUAL 0)
+    message(FATAL_ERROR "Finite-temperature LPT check failed:\n${CHECK_OUT}\n${CHECK_ERR}")
+endif()

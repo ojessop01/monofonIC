@@ -628,6 +628,93 @@ namespace particle
             return particles_;
         }
 
+        /// Assign spatially varying baryon specific internal energy [(km/s)^2] and sound speed [km/s]
+        /// by evaluating 1 + delta_cs2(q_p) directly at the shifted/glass baryon Lagrangian coordinates.
+        void set_thermo(lattice lattice_type, int lattice_index, const bool b64reals,
+                        field_t &dcs2_field, const real_t u0, const real_t cs0)
+        {
+            const size_t n_loc = particles_.get_local_num_particles();
+            particles_.allocate_thermo(n_loc, b64reals);
+
+            auto assign_particle_thermo = [&](size_t idx_p, real_t dcs2_val) {
+                const real_t fac = std::max(real_t(0.05), real_t(1.0) + dcs2_val);
+                const real_t uv = u0 * fac;
+                const real_t csv = cs0 * std::sqrt(fac);
+                if (b64reals)
+                {
+                    particles_.set_u64(idx_p, uv);
+                    particles_.set_cs64(idx_p, csv);
+                }
+                else
+                {
+                    particles_.set_u32(idx_p, uv);
+                    particles_.set_cs32(idx_p, csv);
+                }
+            };
+
+            if (lattice_type >= 0) // Bravais lattices
+            {
+                const size_t num_p_in_load = dcs2_field.local_size();
+                vec3_t<real_t> total_shift{real_t{0.0}, real_t{0.0}, real_t{0.0}};
+                for (int ishift = 0; ishift < (1 << lattice_type); ++ishift)
+                {
+                    if (ishift == 0 && lattice_index == 1)
+                    {
+                        dcs2_field.shift_field(second_lattice_shift[lattice_type]);
+                        total_shift = total_shift + second_lattice_shift[lattice_type];
+                    }
+                    if (ishift > 0)
+                    {
+                        const auto dshift = lattice_shifts[lattice_type][ishift] - lattice_shifts[lattice_type][ishift - 1];
+                        dcs2_field.shift_field(dshift);
+                        total_shift = total_shift + dshift;
+                    }
+                    const auto ipcount0 = ishift * num_p_in_load;
+                    for (size_t i = 0, ipcount = ipcount0; i < dcs2_field.size(0); ++i)
+                    {
+                        for (size_t j = 0; j < dcs2_field.size(1); ++j)
+                        {
+                            for (size_t k = 0; k < dcs2_field.size(2); ++k, ++ipcount)
+                            {
+                                assign_particle_thermo(ipcount, dcs2_field.relem(i, j, k));
+                            }
+                        }
+                    }
+                }
+                if (total_shift[0] != real_t{0.0} || total_shift[1] != real_t{0.0} || total_shift[2] != real_t{0.0})
+                {
+                    const vec3_t<real_t> neg_shift{-total_shift[0], -total_shift[1], -total_shift[2]};
+                    dcs2_field.shift_field(neg_shift);
+                }
+            }
+            else if (lattice_type == lattice_masked)
+            {
+                for (size_t i = 0, ipcount = 0; i < dcs2_field.size(0); ++i)
+                {
+                    for (size_t j = 0; j < dcs2_field.size(1); ++j)
+                    {
+                        for (size_t k = 0; k < dcs2_field.size(2); ++k)
+                        {
+                            if (this->get_mask_value(dcs2_field.get_cell_idx_3d(i, j, k)) != lattice_index)
+                                continue;
+                            assign_particle_thermo(ipcount, dcs2_field.relem(i, j, k));
+                            ++ipcount;
+                        }
+                    }
+                }
+            }
+            else // glass
+            {
+                glass_ptr_->update_ghosts(dcs2_field);
+                #pragma omp parallel for
+                for (size_t i = 0; i < glass_ptr_->size(); ++i)
+                {
+                    const real_t dcs2_v = glass_ptr_->get_at(glass_ptr_->glass_posr[i]);
+                    assign_particle_thermo(i, dcs2_v);
+                }
+            }
+        }
+
     }; // struct lattice
 
 } // namespace particle

@@ -15,6 +15,8 @@
 - **Change:** the 3LPT potentials are combined for particle output and grids are allocated later
   and released earlier during output. Peak memory relative to v1.2b (384³): 0.84 (2LPT) and 0.91
   (3LPT) with field output, 0.74 and 0.66 with SWIFT output.
+- **Addition:** finite-temperature baryon-CDM LPT to third order (`[setup] DoBaryonFiniteTemp = yes`, CLASS
+  only): species fields evolved from z_drag with gas pressure, Compton heating and streaming velocities.
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.

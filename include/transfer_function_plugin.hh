@@ -22,6 +22,7 @@
 #include <general.hh>
 #include <config_file.hh>
 #include <cosmology_parameters.hh>
+#include <baryon_thermo_lpt.hh>
 
 enum tf_type
 {
@@ -97,6 +98,12 @@ class TransferFunction_plugin
     bool tf_velocity_units(void)
     {
         return tf_velunits_;
+    }
+
+    //! return optional CLASS thermodynamic + perturbation data for finite-temperature baryon LPT
+    virtual const cosmology::ClassThermoPerturbData *get_thermo_perturb_data(void) const
+    {
+        return nullptr;
     }
 };
 

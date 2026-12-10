@@ -264,19 +264,25 @@ public:
       // k_B T / (mu m_p (gamma - 1)), using SWIFT's cgs values of k_B and m_p
       // (physical_constants_cgs.h), converted from (cm/s)^2 to (km/s)^2. SWIFT
       // reads IC internal energies as physical
-      const double npol = (fabs(1.0 - gamma) > 1e-7) ? 1.0 / (gamma - 1.) : 1.0;
-      const double unitv = 1e5;
-      const double adec =
-          1.0 / (160. * std::pow(omegab * hubble_param_ * hubble_param_ / 0.022,
-                                 2.0 / 5.0));
-      const double Tini =
-          astart_ < adec ? Tcmb0 / astart_ : Tcmb0 / astart_ / astart_ * adec;
-      const double mu =
-          (Tini > 1.e4) ? 4.0 / (8. - 5. * YHe) : 4.0 / (1. + 3. * (1. - YHe));
-      const double k_B = 1.380649e-16;
-      const double m_p = 1.67262192369e-24;
-      internal_energy_ = k_B / m_p * Tini * npol / mu / unitv / unitv;
-      gas_temperature_over_mu_ = Tini / mu;
+      if (pcc_->baryon_thermo_lpt_.is_initialized()) {
+        internal_energy_ = pcc_->baryon_thermo_lpt_.u_start_kms2();
+        gas_temperature_over_mu_ =
+            pcc_->baryon_thermo_lpt_.Tb_start_K() / pcc_->baryon_thermo_lpt_.mu_start();
+      } else {
+        const double npol = (fabs(1.0 - gamma) > 1e-7) ? 1.0 / (gamma - 1.) : 1.0;
+        const double unitv = 1e5;
+        const double adec =
+            1.0 / (160. * std::pow(omegab * hubble_param_ * hubble_param_ / 0.022,
+                                   2.0 / 5.0));
+        const double Tini =
+            astart_ < adec ? Tcmb0 / astart_ : Tcmb0 / astart_ / astart_ * adec;
+        const double mu =
+            (Tini > 1.e4) ? 4.0 / (8. - 5. * YHe) : 4.0 / (1. + 3. * (1. - YHe));
+        const double k_B = 1.380649e-16;
+        const double m_p = 1.67262192369e-24;
+        internal_energy_ = k_B / m_p * Tini * npol / mu / unitv / unitv;
+        gas_temperature_over_mu_ = Tini / mu;
+      }
 
       // SWIFT requires a SmoothingLength field in gas ICs but recomputes h in
       // its first density loop, so the grid spacing is only an initial guess.
@@ -746,7 +752,8 @@ protected:
    */
   void create_species_datasets(const std::string &grp,
                                size_t global_num_particles,
-                               const cosmo_species &s) const {
+                               const cosmo_species &s,
+                               bool has_sound_speed = false) const {
 #ifdef USE_PARALLEL_HDF5
     const bool filter = false;
 #else
@@ -796,6 +803,11 @@ protected:
                                           global_num_particles, filter);
       this->write_unit_attributes(grp + "/InternalEnergy", 0.0, 2.0, -2.0, 0.0);
       this->write_unit_attributes(grp + "/SmoothingLength", 0.0, 1.0, 0.0, 1.0);
+      if (has_sound_speed) {
+        HDFCreateEmptyDataset<write_real_t>(fname_, grp + "/SoundSpeed",
+                                            global_num_particles, filter);
+        this->write_unit_attributes(grp + "/SoundSpeed", 0.0, 1.0, -1.0, 0.0);
+      }
     }
   }
 
@@ -947,13 +959,27 @@ protected:
       }
     }
 
-    // Write the gas internal energy and smoothing length, which are constant
-    // for every particle, if baryons are enabled
+    // Write the gas internal energy (and spatially varying sound speed when
+    // finite-temperature baryon LPT is enabled) and smoothing length
     if (bdobaryons_ && s == cosmo_species::baryon) {
-      write_ranges(
-          fid, grp + "/InternalEnergy", ranges,
-          std::vector<write_real_t>(n_local, (write_real_t)internal_energy_), 1,
-          dxpl);
+      if (pc.bhas_individual_thermo_) {
+        if (this->has_64bit_reals()) {
+          write_ranges(fid, grp + "/InternalEnergy", ranges,
+                       apply_cell_order(pc.u64_, perm, 1), 1, dxpl);
+          write_ranges(fid, grp + "/SoundSpeed", ranges,
+                       apply_cell_order(pc.cs64_, perm, 1), 1, dxpl);
+        } else {
+          write_ranges(fid, grp + "/InternalEnergy", ranges,
+                       apply_cell_order(pc.u32_, perm, 1), 1, dxpl);
+          write_ranges(fid, grp + "/SoundSpeed", ranges,
+                       apply_cell_order(pc.cs32_, perm, 1), 1, dxpl);
+        }
+      } else {
+        write_ranges(
+            fid, grp + "/InternalEnergy", ranges,
+            std::vector<write_real_t>(n_local, (write_real_t)internal_energy_), 1,
+            dxpl);
+      }
       write_ranges(
           fid, grp + "/SmoothingLength", ranges,
           std::vector<write_real_t>(n_local, (write_real_t)smoothing_length_),
@@ -1285,7 +1311,7 @@ protected:
 
     // Only CLASS back-scales from a target redshift
     if (tf == "CLASS") {
-      double ztarget = cf_.get_value<double>("cosmology", "ztarget");
+      double ztarget = cf_.get_value_safe<double>("cosmology", "ztarget", 0.0);
       HDFWriteGroupAttribute(fname_, "ICs_parameters", "Target Redshift",
                              ztarget);
     }
@@ -1596,7 +1622,8 @@ public:
     log_task_start("Writing " + grp + " particle data");
     t_start = get_wtime();
     if (this_rank_ == 0) {
-      this->create_species_datasets(grp, global_num_particles, s);
+      this->create_species_datasets(grp, global_num_particles, s,
+                                    pc.bhas_individual_thermo_);
     }
     this->barrier();
     this->write_species_fields(grp, pc, s, perm, ranges, particle_mass);
