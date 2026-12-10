@@ -7,6 +7,8 @@
 - **2LPT** (`LPTorder >= 2`): the source is computed from squares only,
   (tr H)²/2 − Σ H_ii²/2 − Σ_{i<j} H_ij². Round-off only: about 6e-16 relative in displacements
   and velocities (256³ and 384³ tests). No legacy option.
+- **`CLASS` with `sigma_8` and `k_p` other than 0.05**: CLASS now uses `k_p` as its pivot scale;
+  sigma_8 was off by (k_p/0.05)^((1-n_s)/2), e.g. 0.760 instead of 0.8 for `k_p = 0.002`.
 
 ### Other changes
 
@@ -23,6 +25,21 @@
   the header records `LPT Order = 3` if `LPTorder` is not set.
 - **Fix:** the regression tests pass in single precision builds. They compared to the double precision
   references at 1e-9; the ICs agree to 5e-6.
+- **Fix:** `CLASS` stopped with an input error when `m_nu1 = 0` and `m_nu2` or `m_nu3` is set.
+- **Change:** warning when a given `Omega_L` is replaced by 1 - Omega_m - Omega_r (flatness).
+- **Fix:** overriding parameters of a `ParameterSet` no longer modifies the stored set.
+- **Fix:** `eisenstein` with `Omega_b = 0` stops with an error message instead of `exit(1)`.
+- **Fix:** `CAMB_file` ignored the last row of a table without a final newline.
+- **Change:** warning when `ztarget` is set with `eisenstein`; log notes on how massive neutrinos
+  are treated by the growth factors, `eisenstein` and `CAMB_file`.
+- **Fix:** `ZeroRadiation = true`: initial slopes of the third-order growth factors; these change by
+  about 1e-8 at z = 99 (particle data of a 3LPT run unchanged).
+- **Fix:** `input_transfer.txt` and SWIFT `ICs_parameters/InputTransferFunctions` show the amplitudes
+  used for the ICs (delta was divided by D+(ztarget) twice, the theta columns held delta).
+- **Fix:** column header of `input_powerspec.txt`; `GrowthFactors.txt` labels its third column dotD
+  (not f) and is written as `<config>_GrowthFactors.txt` like the other tables.
+- **Fix:** example.conf: `transfer = CAMB_file`, `TransferComponent` defaults to `matter`; documents
+  the unit of `k_p`, the flatness condition and the treatment of massive neutrinos.
 
 ## v1.2b (4 December 2026)
 

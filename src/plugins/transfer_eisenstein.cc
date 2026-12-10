@@ -71,10 +71,7 @@ struct eisenstein_transfer
     double alpha_c_a1, alpha_c_a2, beta_c_b1, beta_c_b2, alpha_b_G, y;
 
     if (f_baryon <= 0.0 || omega0hh <= 0.0)
-    {
-      fprintf(stderr, "TFset_parameters(): Illegal input.\n");
-      exit(1);
-    }
+      throw std::runtime_error("The Eisenstein & Hu transfer function needs Omega_b > 0 and Omega_m > 0.");
     omhh = omega0hh;
     obhh = omhh * f_baryon;
     if (Tcmb <= 0.0)
@@ -201,6 +198,18 @@ struct eisenstein_transfer
   }
 };
 
+//! Tell the user which parameters the Eisenstein & Hu fit does not take into account.
+static void eisenstein_log_ignored(config_file &cf, const cosmology::parameters &cp)
+{
+  const double ztarget = cf.get_value_safe<double>("cosmology", "ztarget", 0.0);
+  if (ztarget != 0.0)
+    music::wlog << "cosmology/ztarget = " << ztarget << " has no effect with the Eisenstein & Hu transfer function: "
+                << "the fit does not depend on redshift." << std::endl;
+  if (cp["Omega_nu_massive"] > 0.0)
+    music::ilog << "Eisenstein & Hu: the fit has no massive neutrinos, Omega_nu = " << cp["Omega_nu_massive"]
+                << " is treated as cold dark matter in its shape." << std::endl;
+}
+
 //! Normalisation of the Eisenstein & Hu transfer function to the primordial amplitude A_s.
 /*!
  T_EH(k) -> 1 for k -> 0. On large scales the linear matter density contrast is
@@ -251,6 +260,7 @@ public:
     double Omega_m = cosmo_params_["Omega_m"];
     double Omega_b = cosmo_params_["Omega_b"];
 
+    eisenstein_log_ignored(cf, cosmo_params_);
     etf_.set_parameters(H0, Omega_m, Omega_b, Tcmb);
 
     tf_distinct_ = false;
@@ -321,6 +331,7 @@ public:
     m_h0 = H0_ / 100.0;
     wdmm_ = pcf_->get_value<double>("cosmology", "WDMmass");
 
+    eisenstein_log_ignored(cf, cosmo_params_);
     etf_.set_parameters(H0_, omegam_, omegab_, Tcmb);
 
     typemap_.insert(std::pair<std::string, int>("BODE", wdm_bode));
@@ -422,6 +433,7 @@ public:
     omegab_ = cosmo_params_["Omega_b"];
     m_h0 = H0_ / 100.0;
 
+    eisenstein_log_ignored(cf, cosmo_params_);
     etf_.set_parameters(H0_, omegam_, omegab_, Tcmb);
 
     mcdm_ = pcf_->get_value_safe<double>("cosmology", "CDM_mass", 100.0); // bino particle mass in GeV

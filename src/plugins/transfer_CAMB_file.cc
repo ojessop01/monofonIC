@@ -52,11 +52,8 @@ private:
       if (!ifs.good())
         throw std::runtime_error("Could not find transfer function file \'" + filename + "\'");
       
-      while (!ifs.eof())
+      while (std::getline(ifs, line))
       {
-        getline(ifs, line);
-        if (ifs.eof())
-          break;
 
         // OH: ignore line if it has a comment:
         if (line.find("#") != std::string::npos)
@@ -100,6 +97,8 @@ private:
         dm.push_back(Tdm);
         tc.push_back(Tvc);
         tb.push_back(Tvb);
+        // the table has no total and no neutrino velocity: use delta_tot, equal for the growing mode in these
+        // units (theta_matter only enters the diagnostic input_transfer.txt, theta_n is not used)
         tn.push_back(Tdm);
         tm.push_back(Tdm);
         ++nlines;  
@@ -163,6 +162,10 @@ public:
     music::wlog << "The CAMB file plugin is not well tested! Proceed with checks of correctness of output before running a simulation!" << std::endl;
 
     std::string filename = pcf_->get_value<std::string>("cosmology", "transfer_file");
+
+    if (cosmo_params_["Omega_nu_massive"] > 0.0)
+      music::ilog << "CAMB_file: Omega_nu = " << cosmo_params_["Omega_nu_massive"]
+                  << ", the table must have been computed with the same neutrino masses (not checked)." << std::endl;
 
     this->read_table( filename );
 

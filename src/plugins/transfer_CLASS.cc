@@ -129,16 +129,17 @@ private:
     const double Tnu = std::pow(4./11.,1./3.);
 
     if( cosmo_params_.get("N_nu_massive") > 0 ){
-      std::stringstream sstr;
-      if( cosmo_params_.get("m_nu1") > 1e-9 ) sstr << cosmo_params_.get("m_nu1");
-      if( cosmo_params_.get("m_nu2") > 1e-9 ) sstr << ", " << cosmo_params_.get("m_nu2");
-      if( cosmo_params_.get("m_nu3") > 1e-9 ) sstr << ", " << cosmo_params_.get("m_nu3");
-      add_class_parameter("m_ncdm", sstr.str().c_str());
-      sstr.str(std::string());
-      if( cosmo_params_.get("m_nu1") > 1e-9 ) sstr << Tnu;
-      if( cosmo_params_.get("m_nu2") > 1e-9 ) sstr << ", " << Tnu;
-      if( cosmo_params_.get("m_nu3") > 1e-9 ) sstr << ", " << Tnu;
-      add_class_parameter("T_ncdm", sstr.str().c_str());
+      // comma-separated lists of the non-zero masses and their temperatures
+      std::stringstream sm, sT;
+      for( auto key : {"m_nu1", "m_nu2", "m_nu3"} ){
+        if( cosmo_params_.get(key) > 1e-9 ){
+          if( !sm.str().empty() ){ sm << ", "; sT << ", "; }
+          sm << cosmo_params_.get(key);
+          sT << Tnu;
+        }
+      }
+      add_class_parameter("m_ncdm", sm.str().c_str());
+      add_class_parameter("T_ncdm", sT.str().c_str());
     }
     
     // change above to enable
@@ -156,6 +157,7 @@ private:
       add_class_parameter("sigma8", cosmo_params_.get("sigma_8"));
     }
     add_class_parameter("n_s", cosmo_params_.get("n_s"));
+    add_class_parameter("k_pivot", cosmo_params_.get("k_p")); // in 1/Mpc, as tnorm_ below
     add_class_parameter("alpha_s", 0.0);
     add_class_parameter("T_cmb", cosmo_params_.get("Tcmb"));
     add_class_parameter("YHe", cosmo_params_.get("YHe"));
