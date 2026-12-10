@@ -116,20 +116,8 @@ public:
     header_.flag_entropy_instead_u = 0;
     header_.flag_doubleprecision = (typeid(write_real_t) == typeid(double)) ? true : false;
 
-    // split fname into prefix and file suffix (at last dot)
-    std::string::size_type pos = fname_.find_last_of(".");
-    std::string fname_prefix = fname_.substr(0, pos);
-    std::string fname_suffix = fname_.substr(pos + 1);
-
     // add rank to filename if we have more than one file
-    this_fname_ = fname_prefix;
-#ifdef USE_MPI
-    int thisrank = 0;
-    MPI_Comm_rank(MPI_COMM_WORLD, &thisrank);
-    if (num_files_ > 1)
-      this_fname_ += "." + std::to_string(thisrank);
-#endif
-    this_fname_ += "." + fname_suffix;
+    this_fname_ = per_task_file_name(fname_, CONFIG::MPI_task_rank, num_files_);
 
     unlink(this_fname_.c_str());
     HDFCreateFile(this_fname_);
@@ -167,10 +155,10 @@ public:
     HDFWriteGroupAttribute(this_fname_, "ICs_parameters", "Grid Resolution", L);
 
     if (tf == "CLASS") {
-      double ztarget = cf_.get_value<double>("cosmology", "ztarget");
+      double ztarget = cf_.get_value_safe<double>("cosmology", "ztarget", 0.0);
       HDFWriteGroupAttribute(this_fname_, "ICs_parameters", "Target Redshift", ztarget);
     }
-    if (rng == "PANPHASIA") {
+    if (rng == "PANPHASIA" && cf_.contains_key("random/descriptor")) {
       std::string desc = cf_.get_value<std::string>("random", "descriptor");
       HDFWriteGroupAttribute(this_fname_, "ICs_parameters", "Descriptor", desc);
     }
@@ -181,6 +169,7 @@ public:
   {
     if (!std::uncaught_exceptions())
     {
+      try {
       HDFCreateGroup(this_fname_, "Header");
       if( bgadget2_compatibility_ ){
         HDFWriteGroupAttribute(this_fname_, "Header", "NumPart_ThisFile", from_6array<unsigned>(header_.npart));
@@ -189,6 +178,9 @@ public:
       }else{
         HDFWriteGroupAttribute(this_fname_, "Header", "NumPart_ThisFile", from_6array<size_t>(header_.npart64));
         HDFWriteGroupAttribute(this_fname_, "Header", "NumPart_Total", from_6array<size_t>(header_.npartTotal64));
+        // NumPart_Total holds the full count, so the high word is zero (AREPO, Gadget-3 and SWIFT
+        // require it; SWIFT adds it shifted by 32 bits to NumPart_Total)
+        HDFWriteGroupAttribute(this_fname_, "Header", "NumPart_Total_HighWord", std::vector<unsigned>(6, 0));
       }
       HDFWriteGroupAttribute(this_fname_, "Header", "MassTable", from_6array<double>(header_.mass));
       HDFWriteGroupAttribute(this_fname_, "Header", "Time", from_value<double>(header_.time));
@@ -204,6 +196,10 @@ public:
       HDFWriteGroupAttribute(this_fname_, "Header", "Flag_StellarAge", from_value<int>(header_.flag_stellarage));
       HDFWriteGroupAttribute(this_fname_, "Header", "Flag_Metals", from_value<int>(header_.flag_metals));
       HDFWriteGroupAttribute(this_fname_, "Header", "Flag_Entropy_ICs", from_value<int>(header_.flag_entropy_instead_u));
+      HDFWriteGroupAttribute(this_fname_, "Header", "Flag_DoublePrecision", from_value<int>(header_.flag_doubleprecision));
+      } catch (const std::exception &e) {
+        output_fatal_error(e.what());
+      }
 
       music::ilog << "Wrote Gadget-HDF5 file(s) to " << this_fname_ << std::endl;
 
@@ -278,12 +274,12 @@ public:
     //... write positions and velocities.....
     if (this->has_64bit_reals())
     {
-      HDFWriteDatasetVector(this_fname_, std::string("PartType") + std::to_string(sid) + std::string("/Coordinates"), pc.positions64_);
+      HDFWriteDatasetVector(this_fname_, std::string("PartType") + std::to_string(sid) + std::string("/Coordinates"), wrap_periodic_positions(pc.positions64_, lunit_));
       HDFWriteDatasetVector(this_fname_, std::string("PartType") + std::to_string(sid) + std::string("/Velocities"), pc.velocities64_);
     }
     else
     {
-      HDFWriteDatasetVector(this_fname_, std::string("PartType") + std::to_string(sid) + std::string("/Coordinates"), pc.positions32_);
+      HDFWriteDatasetVector(this_fname_, std::string("PartType") + std::to_string(sid) + std::string("/Coordinates"), wrap_periodic_positions(pc.positions32_, lunit_));
       HDFWriteDatasetVector(this_fname_, std::string("PartType") + std::to_string(sid) + std::string("/Velocities"), pc.velocities32_);
     }
 

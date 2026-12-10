@@ -42,7 +42,8 @@ public:
 
 		out_eulerian_   = cf_.get_value_safe<bool>("output", "generic_out_eulerian",false);
 
-		if( CONFIG::MPI_task_rank == 0 )
+		// only rank 0 writes the header: an error must stop all tasks
+		if( CONFIG::MPI_task_rank == 0 ) try
 		{
 			unlink(fname_.c_str());
 			HDFCreateFile( fname_ );
@@ -52,7 +53,12 @@ public:
 			HDFWriteGroupAttribute<double>( fname_, "Header", "Omega_b", omegab );
 			HDFWriteGroupAttribute<double>( fname_, "Header", "Omega_m", omegam );
 			HDFWriteGroupAttribute<double>( fname_, "Header", "Omega_L", omegal );
+			HDFWriteGroupAttribute( fname_, "Header", "Unit_displacement", std::string("Boxsize") );
+			HDFWriteGroupAttribute( fname_, "Header", "Unit_velocity", std::string("km/s / Boxsize (Boxsize in Mpc/h)") );
+			HDFWriteGroupAttribute( fname_, "Header", "Unit_mass", std::string("critical density: Omega_species (1 + delta)") );
 			
+		} catch (const std::exception &e) {
+			output_fatal_error(e.what());
 		}
 
 #if defined(USE_MPI)
@@ -109,6 +115,8 @@ std::string generic_output_plugin::get_field_name( const cosmo_species &s, const
 			field_name += "dy"; break;
 		case fluid_component::dz:
 			field_name += "dz"; break;
+		case fluid_component::mass:
+			field_name += "mass"; break;
 		default: break;
 	}
 	return field_name;

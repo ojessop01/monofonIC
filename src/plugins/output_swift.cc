@@ -289,10 +289,12 @@ public:
     // the rest of the log (only rank 0 logs at info level)
     this->log_setup();
 
-    // Only rank 0 creates the file and writes the run metadata
+    // Only rank 0 creates the file and writes the run metadata, so an error
+    // must stop all ranks
     if (this_rank_ != 0) {
       return;
     }
+    try {
 
     // Create the output file, replacing any existing one
     HDFCreateFile(fname_);
@@ -318,6 +320,9 @@ public:
     HDFWriteGroupAttribute(fname_, "Code", "Code", std::string("SWIFT"));
 
     this->write_common_cell_metadata();
+    } catch (const std::exception &e) {
+      output_fatal_error(e.what());
+    }
   }
 
   /**
@@ -333,6 +338,7 @@ public:
   ~swift_output_plugin() {
     if (!std::uncaught_exceptions()) {
       if (this_rank_ == 0) {
+        try {
 
         // Record everything needed to reproduce these ICs; SWIFT copies this
         // group into every snapshot
@@ -383,6 +389,9 @@ public:
                "'InitialConditions:cleanup_velocity_factors' should hence "
                "*NOT* be set!"
             << std::endl;
+        } catch (const std::exception &e) {
+          output_fatal_error(e.what());
+        }
       }
     }
   }
@@ -485,18 +494,10 @@ protected:
    * @param x Coordinate in output length units.
    *
    * @return Wrapped coordinate; a rounded upper boundary maps to zero.
+   * @throws std::runtime_error If the coordinate is not finite.
    */
   template <typename T> inline T wrap_coord(double x) const {
-    double y = std::fmod(x, dim_);
-    if (y < 0.0) {
-      y += dim_;
-    }
-    // Rounding, in the wrap or to T, can land exactly on the upper edge
-    const T yt = (T)y;
-    if (!(yt < (T)dim_)) {
-      return T(0);
-    }
-    return yt;
+    return wrap_periodic<T>(x, dim_);
   }
 
   /**
@@ -1283,15 +1284,15 @@ protected:
                            "Baryons Relative Velocity", do_baryonsVrel);
     HDFWriteGroupAttribute(fname_, "ICs_parameters", "Grid Resolution", L);
 
-    // Only CLASS back-scales from a target redshift
+    // Only CLASS back-scales from a target redshift (default 0, as in CLASS)
     if (tf == "CLASS") {
-      double ztarget = cf_.get_value<double>("cosmology", "ztarget");
+      double ztarget = cf_.get_value_safe<double>("cosmology", "ztarget", 0.0);
       HDFWriteGroupAttribute(fname_, "ICs_parameters", "Target Redshift",
                              ztarget);
     }
 
     // PANPHASIA's phases are set by its descriptor
-    if (rng == "PANPHASIA") {
+    if (rng == "PANPHASIA" && cf_.contains_key("random/descriptor")) {
       std::string desc = cf_.get_value<std::string>("random", "descriptor");
       HDFWriteGroupAttribute(fname_, "ICs_parameters", "Descriptor", desc);
     }
@@ -1325,9 +1326,16 @@ protected:
     }
 
     // The cosmological parameters actually used, including defaults and
-    // derived values
+    // derived values. dplus and vfact are placeholders that are never
+    // computed, and a negative A_s or sigma_8 only means that the other one
+    // sets the normalisation (the resulting sigma_8 is in Derived)
     HDFCreateGroup(fname_, "ICs_parameters/Cosmology");
     for (const auto &param : pcc_->cosmo_param_.get_all()) {
+      if (param.first == "dplus" || param.first == "vfact" ||
+          ((param.first == "A_s" || param.first == "sigma_8") &&
+           param.second < 0.0)) {
+        continue;
+      }
       HDFWriteGroupAttribute(fname_, "ICs_parameters/Cosmology", param.first,
                              param.second);
     }

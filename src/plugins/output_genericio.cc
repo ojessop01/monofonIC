@@ -96,9 +96,9 @@ public:
         auto _mass = reinterpret_cast<const float*>(pc.get_mass32_ptr());
 
         for(size_t i=0; i<npart; ++i) {
-            xx.push_back(fmod(_pos[3*i + 0]+lunit_, lunit_));
-            yy.push_back(fmod(_pos[3*i + 1]+lunit_, lunit_));
-            zz.push_back(fmod(_pos[3*i + 2]+lunit_, lunit_));
+            xx.push_back(wrap_periodic<float>(_pos[3*i + 0], lunit_));
+            yy.push_back(wrap_periodic<float>(_pos[3*i + 1], lunit_));
+            zz.push_back(wrap_periodic<float>(_pos[3*i + 2], lunit_));
             vx.push_back(_vel[3*i + 0]);
             vy.push_back(_vel[3*i + 1]);
             vz.push_back(_vel[3*i + 2]);
@@ -128,6 +128,10 @@ public:
     }
 
     ~genericio_output_plugin() override {
+        // the collective write must not run while an exception unwinds the stack
+        if (std::uncaught_exceptions())
+            return;
+        try {
         gio::GenericIO writer(MPI_COMM_WORLD, fname_, gio::GenericIO::FileIO::FileIOMPI);
         writer.setPhysOrigin(0., -1);
         writer.setPhysScale(lunit_, -1);
@@ -151,6 +155,9 @@ public:
             writer.addVariable("yhe", yhe);
         }
         writer.write();
+        } catch (const std::exception &e) {
+            output_fatal_error(e.what());
+        }
         MPI_Barrier(MPI_COMM_WORLD);
     }
 };

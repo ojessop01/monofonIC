@@ -84,7 +84,7 @@ public:
             abort();
         }
 
-        bhavebaryons_ = cf_.get_value_safe<bool>("setup", "baryons", false);
+        bhavebaryons_ = cf_.get_value_safe<bool>("setup", "DoBaryons", false);
 
         header_.n1 = ngrid;
         header_.n2 = ngrid;
@@ -104,10 +104,22 @@ public:
         vunit_ = boxlength;
         munit_ = 1.0 / omegam; // ramses wants mass in units of critical
 
-        // create directory structure
+        // create the output directory and remove the files of an earlier run (rank 0 only)
         dirname_ = this->fname_;
-        remove(dirname_.c_str());
-        mkdir(dirname_.c_str(), 0777);
+        if (CONFIG::MPI_task_rank == 0)
+        {
+            mkdir(dirname_.c_str(), 0777);
+            for (auto s : {cosmo_species::dm, cosmo_species::baryon, cosmo_species::neutrino})
+                for (auto c : {fluid_component::density, fluid_component::vx, fluid_component::vy, fluid_component::vz,
+                               fluid_component::dx, fluid_component::dy, fluid_component::dz, fluid_component::mass})
+                    unlink(this->get_file_name(s, c).c_str());
+        }
+#if defined(USE_MPI)
+        MPI_Barrier(MPI_COMM_WORLD);
+#endif
+        struct stat dirstat;
+        if (stat(dirname_.c_str(), &dirstat) != 0 || !S_ISDIR(dirstat.st_mode))
+            throw std::runtime_error(interface_name_ + ": cannot create output directory '" + dirname_ + "'");
 
         // write RAMSES namelist file? if so only with one task
         if (cf_.get_value_safe<bool>("output", "ramses_nml", true) && CONFIG::MPI_task_rank==0 )
@@ -218,6 +230,8 @@ void grafic2_output_plugin::write_grid_data(const Grid_FFT<real_t> &g, const cos
     if (CONFIG::MPI_task_rank == 0)
     {
         pofs = new std::ofstream(file_name.c_str(), std::ios::binary|std::ios::app);
+        if (!pofs->is_open())
+            output_fatal_error("cannot open file '" + file_name + "'");
         uint32_t blocksz = sizeof(header);
         pofs->write(reinterpret_cast<const char *>(&blocksz), sizeof(int));
         pofs->write(reinterpret_cast<const char *>(&header_), blocksz);
@@ -258,6 +272,8 @@ void grafic2_output_plugin::write_grid_data(const Grid_FFT<real_t> &g, const cos
 
     if( CONFIG::MPI_task_rank == 0 ){
         pofs->close();
+        if (pofs->fail())
+            output_fatal_error("cannot write file '" + file_name + "'");
         delete pofs;
     }
 
@@ -271,6 +287,8 @@ void grafic2_output_plugin::write_ramses_namelist(void) const
     sprintf(ff, "%s/ramses.nml", dirname_.c_str());
 
     std::ofstream ofst(ff, std::ios::trunc);
+    if (!ofst.is_open())
+        output_fatal_error(std::string("cannot open file '") + ff + "'");
 
     // -- RUN_PARAMS -- //
     ofst
@@ -318,7 +336,11 @@ void grafic2_output_plugin::write_ramses_namelist(void) const
          << "m_refine=" << 1 + naddref << "*8.,\n"
          << "/\n";
 
-    music::ilog << interface_name_ << " wrote partial RAMSES namelist file \'" << fname_ << "\'" << std::endl;
+    ofst.close();
+    if (ofst.fail())
+        output_fatal_error(std::string("cannot write file '") + ff + "'");
+
+    music::ilog << interface_name_ << " wrote partial RAMSES namelist file \'" << ff << "\'" << std::endl;
 }
 
 namespace

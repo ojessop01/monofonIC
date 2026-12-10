@@ -7,6 +7,8 @@
 - **2LPT** (`LPTorder >= 2`): the source is computed from squares only,
   (tr H)²/2 − Σ H_ii²/2 − Σ_{i<j} H_ij². Round-off only: about 6e-16 relative in displacements
   and velocities (256³ and 384³ tests). No legacy option.
+- **Gadget-HDF5 and AREPO output**: positions are wrapped periodically into [0, BoxSize) as in the
+  SWIFT output (1448 of 98304 coordinates were outside in the 32³ test). No legacy option.
 
 ### Other changes
 
@@ -23,6 +25,25 @@
   the header records `LPT Order = 3` if `LPTorder` is not set.
 - **Fix:** the regression tests pass in single precision builds. They compared to the double precision
   references at 1e-9; the ICs agree to 5e-6.
+- **Fix:** HDF5 write errors (e.g. a missing output directory or a full disk) stop the run with an
+  error; Gadget-HDF5, AREPO and pkdgrav3 output reported success with exit code 0.
+- **Fix:** an error while writing the file header stops all MPI tasks with a message; AREPO and
+  GenericIO no longer write their header while an error is being handled. Empty strings are
+  written as HDF5 attributes instead of being dropped.
+- **Fix:** Gadget-HDF5 output file names without an extension or with a dot in a directory name
+  (`ics` became `ics.ics`, `out/ics` was not written); `.hdf5` is appended as for pkdgrav3.
+- **Fix:** grafic2: `ramses.nml` says `hydro=.true.` with `DoBaryons = yes` (it read MUSIC 1's
+  `[setup] baryons`); files of an earlier run are removed and write errors stop the run.
+- **Fix:** SWIFT and Gadget-HDF5 metadata no longer require `cosmology/ztarget` (CLASS) or
+  `random/descriptor`; with SWIFT a missing key stopped the run after the particle data were written.
+- **Change:** SWIFT `ICs_parameters/Cosmology` omits the unset placeholders `dplus`, `vfact` and
+  `sigma_8 = -1` (or `A_s = -1`); the sigma_8 of the ICs is in `ICs_parameters/Derived`.
+- **Fix:** non-finite particle positions stop the run (SWIFT wrote them as 0). pkdgrav3 single
+  precision wrote positions just below 0 as +0.5 instead of -0.5; GenericIO could write x = L.
+- **Fix:** Gadget-HDF5 header: `Flag_DoublePrecision` is written, and with `Gadget2Compatibility = no`
+  also `NumPart_Total_HighWord` (zeros); the AREPO and SWIFT readers require them.
+- **Change:** generic output: the mass grids are named `DM_mass`/`BA_mass` (were `DM_`/`BA_`); the
+  header states the units (displacements in Boxsize, velocities in km/s per Boxsize in Mpc/h).
 
 ## v1.2b (4 December 2026)
 
