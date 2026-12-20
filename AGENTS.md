@@ -31,6 +31,9 @@ For the build system and the code architecture see `README.md` and `tests/README
 - Code must build with and without MPI (`USE_MPI`), in all precisions and with both convolvers
   (`CONVOLVER_TYPE` ORSZAG and NAIVE).
 - Transfer function, random number and output modules are plugins in `src/plugins/`.
+- Change a plugin base class (`output_plugin.hh`, `transfer_function_plugin.hh`,
+  `random_plugin.hh`) only when more than one plugin needs the change. Never put code
+  for a single plugin into a base class.
 
 ## Comments and documentation
 
