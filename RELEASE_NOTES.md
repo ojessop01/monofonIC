@@ -14,9 +14,15 @@
   grid was already ≥ `GridRes` are unchanged. Legacy option: `[random] PanphasiaLegacyGridSize = yes`.
 - **g_NL** had the opposite sign to the convention of f_NL; both now expand the same Phi. All runs
   with `gnl != 0`: 4.7e-4 relative rms in phi(1) (64³, 200 Mpc/h, `gnl = 1e5`; linear in gnl).
+- **`transfer = CAMB_file` with `DoBaryonVrel = yes`**: v_bc had the wrong sign and the back-scaled
+  δ_bc moved the wrong way: δ_bc 12% too large (`ztarget = 100`, `zstart = 150`; about 50% from
+  `ztarget = 0` at z = 100). Now 0.15% from CAMB at `zstart`. CLASS ICs: v_bc changes ≤ 4e-6. No legacy option.
 
 ### Other changes
 
+- **Fix:** the CLASS plugin gave theta_baryon, theta_matter and the neutrino theta the wrong sign of their
+  synchronous-gauge velocity; they now follow theta_cdm and CAMB. Changes the theta columns of `input_transfer.txt`
+  (also stored in SWIFT files) and, for `CAMB_file` runs, its delta_bc column.
 - **Change:** 2LPT needs one convolution buffer less: peak memory with field output is 0.61 of
   v1.2b (384³).
 - **Change:** the 3LPT potentials are combined for particle output and grids are allocated later
