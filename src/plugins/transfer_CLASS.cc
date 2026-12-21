@@ -506,12 +506,13 @@ private:
 
       // use the conformal Newtonian gauge for velocities
       // not correct, but N-body gauge currently not implemented
+      // store -theta^N / fHa with theta^N = theta^S + alpha k^2 (theta^S_cdm = 0), the sign of CAMB's v columns
       double alphak2 = (h_prime[index_k]+6*eta_prime[index_k])/2; 
 
       t_cdm[index_k]  = (-alphak2) / fHa;
-      t_b[index_k]    = (-alphak2 + t_b[index_k]) / fHa;
-      t_ncdm[index_k] = (-alphak2 + t_ncdm[index_k]) / fHa;
-      t_tot[index_k]  = (-alphak2 + t_tot[index_k]) / fHa;
+      t_b[index_k]    = (-alphak2 - t_b[index_k]) / fHa;
+      t_ncdm[index_k] = (-alphak2 - t_ncdm[index_k]) / fHa;
+      t_tot[index_k]  = (-alphak2 - t_tot[index_k]) / fHa;
     }
 
     //...

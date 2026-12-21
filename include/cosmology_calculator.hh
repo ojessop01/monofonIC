@@ -489,7 +489,7 @@ public:
                     << std::setw(20) << std::setprecision(10) << dc
                     << std::setw(20) << std::setprecision(10) << db
                     << std::setw(20) << std::setprecision(10) << dm
-                    << std::setw(20) << std::setprecision(10) << dbc + 2 * tbc * (std::sqrt( Dplus_target_ / Dplus_start_ ) - 1.0)
+                    << std::setw(20) << std::setprecision(10) << dbc - 2 * tbc * (std::sqrt( Dplus_target_ / Dplus_start_ ) - 1.0)
                     << std::setw(20) << std::setprecision(10) << tc / std::pow( Dplus_start_ / Dplus_target_, 0.5 )
                     << std::setw(20) << std::setprecision(10) << tb / std::pow( Dplus_start_ / Dplus_target_, 0.5 )
                     << std::setw(20) << std::setprecision(10) << tm / std::pow( Dplus_start_ / Dplus_target_, 0.5 )
@@ -710,7 +710,7 @@ public:
     inline real_t get_amplitude_delta_bc( const real_t k, bool withvbc ) const
     {
         const real_t Dratio = Dplus_target_ / Dplus_start_;
-        const real_t dbc = transfer_function_->compute(k, delta_bc) + (withvbc? 2 * transfer_function_->compute(k, theta_bc) * (std::sqrt(Dratio) - 1.0) : 0.0);
+        const real_t dbc = transfer_function_->compute(k, delta_bc) - (withvbc? 2 * transfer_function_->compute(k, theta_bc) * (std::sqrt(Dratio) - 1.0) : 0.0);
         // need to multiply with Dplus_target since sqrtpnorm rescales like that
         return std::pow(k, 0.5 * m_n_s_) * dbc * (m_sqrtpnorm_ * Dplus_target_);
     }
