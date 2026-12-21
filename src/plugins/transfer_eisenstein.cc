@@ -206,21 +206,27 @@ struct eisenstein_transfer
  T_EH(k) -> 1 for k -> 0. On large scales the linear matter density contrast is
    delta_m(k, a) = (2/5) (c k / H0)^2 D(a) / Omega_m * R(k)
  with the primordial comoving curvature perturbation R, k in h/Mpc, c/H0 in Mpc/h, and the
- growth factor D(a) normalised to D = a in matter domination. The returned factor makes
- tnorm * T_EH(k) the transfer function per unit D(a) (tf_per_unit_growth_), so that it is
- valid for any cosmology and any ztarget; the calculator multiplies by D(a=1).
+ growth factor D(a) normalised to D = a in matter domination. If A_s > 0, sets tf_isnormalised_
+ and tf_per_unit_growth_ and returns the factor that makes tnorm * T_EH(k) the transfer function
+ per unit D(a). Otherwise returns 1 (sigma_8 normalisation).
  */
-static double eisenstein_As_tnorm(config_file &cf, const cosmology::parameters &cp)
+static double eisenstein_tnorm(TransferFunction_plugin &tf, const std::string &name)
 {
-  if (cf.contains_key("cosmology/EisensteinHu_tnorm_correction"))
+  const cosmology::parameters &cp = tf.cosmo_params_;
+  if (cp["A_s"] <= 0.0) {
+    music::ilog << name << ": Using sigma_8 normalisation (computed numerically)." << std::endl;
+    return 1.0;
+  }
+  tf.tf_isnormalised_ = true;
+  tf.tf_per_unit_growth_ = true;
+  if (tf.pcf_->contains_key("cosmology/EisensteinHu_tnorm_correction"))
     music::wlog << "cosmology/EisensteinHu_tnorm_correction is no longer used: the A_s normalisation of "
                 << "the Eisenstein & Hu transfer function is now computed for the given cosmology." << std::endl;
 
+  music::ilog << name << ": Using A_s=" << cp["A_s"] << " to normalise the transfer function." << std::endl;
+
   constexpr double c_over_H0 = 2997.92458; // c / (100 km/s/Mpc) in Mpc/h
-  const double k_p = cp["k_p"] / cp["h"];  // pivot scale in h/Mpc
-  const double sqrtPR = std::sqrt(2.0 * M_PI * M_PI * cp["A_s"] * std::pow(1.0 / k_p, cp["n_s"] - 1.0) /
-                                  std::pow(2.0 * M_PI, 3.0));
-  return sqrtPR * 0.4 * c_over_H0 * c_over_H0 / cp["Omega_m"];
+  return cp.sqrt_primordial_power(cp["A_s"]) * 0.4 * c_over_H0 * c_over_H0 / cp["Omega_m"];
 }
 
 //! Implementation of abstract base class TransferFunction for the Eisenstein & Hu transfer function
@@ -256,19 +262,7 @@ public:
     tf_distinct_ = false;
     tf_withvel_ = false;
 
-    // Check for A_s normalization
-    if (cosmo_params_["A_s"] > 0.0) {
-        tf_isnormalised_ = true;
-        tf_per_unit_growth_ = true;
-        tnorm_ = eisenstein_As_tnorm(*pcf_, cosmo_params_);
-        music::ilog << "Eisenstein: Using A_s=" << cosmo_params_["A_s"]
-                   << " to normalise the transfer function." << std::endl;
-    } else {
-        tf_isnormalised_ = false;
-        tnorm_ = 1.0;
-        music::ilog << "Eisenstein: Using sigma_8 normalisation (computed numerically)."
-                   << std::endl;
-    }
+    tnorm_ = eisenstein_tnorm(*this, "Eisenstein");
   }
 
   //! Computes the transfer function for k in Mpc/h by calling TFfit_onek
@@ -368,19 +362,7 @@ public:
     }
     std::cerr << "WDM alpha = " << m_WDMalpha << std::endl;
 
-    // Check for A_s normalization
-    if (cosmo_params_["A_s"] > 0.0) {
-        tf_isnormalised_ = true;
-        tf_per_unit_growth_ = true;
-        tnorm_ = eisenstein_As_tnorm(*pcf_, cosmo_params_);
-        music::ilog << "Eisenstein WDM: Using A_s=" << cosmo_params_["A_s"]
-                   << " to normalise the transfer function." << std::endl;
-    } else {
-        tf_isnormalised_ = false;
-        tnorm_ = 1.0;
-        music::ilog << "Eisenstein WDM: Using sigma_8 normalisation (computed numerically)."
-                   << std::endl;
-    }
+    tnorm_ = eisenstein_tnorm(*this, "Eisenstein WDM");
   }
 
   inline double compute(double k, tf_type type) const
@@ -432,19 +414,7 @@ public:
 
     //LOGINFO(" bino CDM: k_fs = %g, k_d = %g", kfs_, kd_ );
 
-    // Check for A_s normalization
-    if (cosmo_params_["A_s"] > 0.0) {
-        tf_isnormalised_ = true;
-        tf_per_unit_growth_ = true;
-        tnorm_ = eisenstein_As_tnorm(*pcf_, cosmo_params_);
-        music::ilog << "Eisenstein CDM bino: Using A_s=" << cosmo_params_["A_s"]
-                   << " to normalise the transfer function." << std::endl;
-    } else {
-        tf_isnormalised_ = false;
-        tnorm_ = 1.0;
-        music::ilog << "Eisenstein CDM bino: Using sigma_8 normalisation (computed numerically)."
-                   << std::endl;
-    }
+    tnorm_ = eisenstein_tnorm(*this, "Eisenstein CDM bino");
   }
 
   inline double compute(double k, tf_type type) const

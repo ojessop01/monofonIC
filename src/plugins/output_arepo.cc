@@ -18,19 +18,7 @@
 #ifdef USE_HDF5
 #include <unistd.h> // for unlink
 #include <output_plugin.hh>
-#include "HDF_IO.hh"
-
-template <typename T>
-std::vector<T> from_6array(const T *a)
-{
-  return std::vector<T>{{a[0], a[1], a[2], a[3], a[4], a[5]}};
-}
-
-template <typename T>
-std::vector<T> from_value(const T a)
-{
-  return std::vector<T>{{a}};
-}
+#include <output_hdf5_common.hh>
 
 template <typename write_real_t>
 class arepo_output_plugin : public output_plugin
@@ -204,23 +192,9 @@ public:
     return false;
   }
 
-  int get_species_idx(const cosmo_species &s) const
-  {
-    switch (s)
-    {
-    case cosmo_species::dm:
-      return 1;
-    case cosmo_species::baryon:
-      return 0;
-    case cosmo_species::neutrino:
-      return 3;
-    }
-    return -1;
-  }
-
   void write_particle_data(const particle::container &pc, const cosmo_species &s, double Omega_species)
   {
-    int sid = get_species_idx(s);
+    int sid = gadget_species_idx(s);
 
     assert(sid != -1);
 
@@ -234,37 +208,7 @@ public:
       header_.mass[sid] = Omega_species * munit_ / pc.get_global_num_particles();
     }
 
-    HDFCreateGroup(this_fname_, std::string("PartType") + std::to_string(sid));
-
-    //... write positions and velocities.....
-    if (this->has_64bit_reals())
-    {
-      HDFWriteDatasetVector(this_fname_, std::string("PartType") + std::to_string(sid) + std::string("/Coordinates"), pc.positions64_);
-      HDFWriteDatasetVector(this_fname_, std::string("PartType") + std::to_string(sid) + std::string("/Velocities"), pc.velocities64_);
-    }
-    else
-    {
-      HDFWriteDatasetVector(this_fname_, std::string("PartType") + std::to_string(sid) + std::string("/Coordinates"), pc.positions32_);
-      HDFWriteDatasetVector(this_fname_, std::string("PartType") + std::to_string(sid) + std::string("/Velocities"), pc.velocities32_);
-    }
-
-    //... write ids.....
-    if (this->has_64bit_ids()){
-      HDFWriteDataset(this_fname_, std::string("PartType") + std::to_string(sid) + std::string("/ParticleIDs"), pc.ids64_);
-    }else{
-      HDFWriteDataset(this_fname_, std::string("PartType") + std::to_string(sid) + std::string("/ParticleIDs"), pc.ids32_);
-    }
-
-    //... write masses.....
-    if( pc.bhas_individual_masses_ ){
-      if (this->has_64bit_reals()){
-        HDFWriteDataset(this_fname_, std::string("PartType") + std::to_string(sid) + std::string("/Masses"), pc.mass64_);
-      }else{
-        HDFWriteDataset(this_fname_, std::string("PartType") + std::to_string(sid) + std::string("/Masses"), pc.mass32_);
-      }
-    }
-
-    // std::cout << ">>>A> " << header_.npart[sid] << std::endl;
+    write_gadget_particles(this_fname_, sid, pc, this->has_64bit_reals(), this->has_64bit_ids());
   }
 };
 

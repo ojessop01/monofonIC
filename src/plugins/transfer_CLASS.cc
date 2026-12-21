@@ -444,11 +444,11 @@ private:
     std::vector<std::vector<double>> t_ncdm_n;
     if (ba_.has_ncdm == _TRUE_) {
       call_perturb_sources_at_tau(index_md, 0, pt_.index_tp_delta_ncdm1, tau, &d_ncdm[0]);
-      call_perturb_sources_at_tau(index_md, 0, pt_.index_tp_theta_ncdm1, tau, &t_ncdm[0]);
       for (int n = 0; n < ba_.N_ncdm; ++n) {
         t_ncdm_n.emplace_back(nk, 0.0);
         call_perturb_sources_at_tau(index_md, 0, pt_.index_tp_theta_ncdm1 + n, tau, &t_ncdm_n[n][0]);
       }
+      t_ncdm = t_ncdm_n[0];
     }
     auto theta_weighted = [&](bool with_ncdm) {
       double den = rho_b + rho_c;
@@ -580,8 +580,7 @@ public:
     double A_s_ = pm_.A_s;//the_ClassEngine_->get_A_s(); // this either the input one, or the one computed from sigma8
 
     // compute the normalisation to interface with MUSIC
-    double k_p = cosmo_params["k_p"] / cosmo_params["h"];
-    tnorm_ = std::sqrt(2.0 * M_PI * M_PI * A_s_ * std::pow(1.0 / k_p, cosmo_params["n_s"] - 1) / std::pow(2.0 * M_PI, 3.0));
+    tnorm_ = cosmo_params.sqrt_primordial_power(A_s_);
 
     // compute the transfer function at z=0 using CLASS engine
     music::ilog << "CLASS is set to use for the \'total\' transfer function: ";

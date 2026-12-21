@@ -136,26 +136,9 @@ int run_white_noise_only( config_file& the_config )
     wnoise.FourierTransformBackward();
 
     //... report the mean and variance of the real-space field
-    double sum = 0.0, sum2 = 0.0;
-    #pragma omp parallel for reduction(+:sum,sum2)
-    for (size_t i = 0; i < wnoise.size(0); ++i) {
-        for (size_t j = 0; j < wnoise.size(1); ++j) {
-            for (size_t k = 0; k < wnoise.size(2); ++k) {
-                const double w = wnoise.relem(i, j, k);
-                sum += w;
-                sum2 += w * w;
-            }
-        }
-    }
-#if defined(USE_MPI)
-    double glob[2] = {0.0, 0.0}, loc[2] = {sum, sum2};
-    MPI_Allreduce(loc, glob, 2, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
-    sum = glob[0]; sum2 = glob[1];
-#endif
-    const double ncells = double(ngrid) * double(ngrid) * double(ngrid);
-    const double mean = sum / ncells;
-    music::ilog << std::setw(32) << std::left << "White noise mean" << " : " << mean << std::endl;
-    music::ilog << std::setw(32) << std::left << "White noise variance" << " : " << sum2 / ncells - mean * mean << std::endl;
+    const double sigma = wnoise.std();
+    music::ilog << std::setw(32) << std::left << "White noise mean" << " : " << wnoise.mean() << std::endl;
+    music::ilog << std::setw(32) << std::left << "White noise variance" << " : " << sigma * sigma << std::endl;
 
     music::ilog << music::HRULE << std::endl;
     music::ilog << colors::BOLD << colors::HEADER << colors::SYM_DIAMOND << " Writing white noise field" << colors::RESET << std::endl;
@@ -801,9 +784,9 @@ int run( config_file& the_config )
         return 0;
     }
 
-    // Combine 3LPT scalar potentials when downstream uses do not need all 4 fields separately
-    bool bCombinedPotentialsParticles = false;
-    bool bCombinedPotentialsLagrangian = false;
+    // Combine 3LPT scalar potentials when downstream uses do not need all 4 fields separately:
+    // position sum into phi2, velocity sum into vpot (phi, or phi3a if Lagrangian field output needs phi for SPT density)
+    Grid_FFT<real_t>* vpot = nullptr;
     if (LPTorder > 2)
     {
         if (!bAnyParticlesOrLagrangian)
@@ -820,47 +803,23 @@ int run( config_file& the_config )
             phi2.FourierTransformForward();
             phi3a.FourierTransformForward();
             phi3b.FourierTransformForward();
-            if (!bAnyLagrangianField)
-            {
-                // Particle output needs only position sum (stored in phi2) and velocity sum (stored in phi)
-                #pragma omp parallel for
-                for (size_t i = 0; i < phi.size(0); ++i) {
-                    for (size_t j = 0; j < phi.size(1); ++j) {
-                        for (size_t k = 0; k < phi.size(2); ++k) {
-                            const size_t idx = phi.get_idx(i, j, k);
-                            const auto p1  = phi.kelem(idx);
-                            const auto p2  = phi2.kelem(idx);
-                            const auto p3a = phi3a.kelem(idx);
-                            const auto p3b = phi3b.kelem(idx);
-                            phi2.kelem(idx) = ((p1 + p2) + p3a) + p3b;
-                            phi.kelem(idx)  = (vfac1 * p1 + vfac2 * p2) + (vfac3a * p3a + vfac3b * p3b);
-                        }
+            vpot = bAnyLagrangianField ? &phi3a : &phi;
+            #pragma omp parallel for
+            for (size_t i = 0; i < phi.size(0); ++i) {
+                for (size_t j = 0; j < phi.size(1); ++j) {
+                    for (size_t k = 0; k < phi.size(2); ++k) {
+                        const size_t idx = phi.get_idx(i, j, k);
+                        const auto p1  = phi.kelem(idx);
+                        const auto p2  = phi2.kelem(idx);
+                        const auto p3a = phi3a.kelem(idx);
+                        const auto p3b = phi3b.kelem(idx);
+                        phi2.kelem(idx)  = ((p1 + p2) + p3a) + p3b;
+                        vpot->kelem(idx) = (vfac1 * p1 + vfac2 * p2) + (vfac3a * p3a + vfac3b * p3b);
                     }
                 }
-                phi3a.reset();
-                phi3b.reset();
-                bCombinedPotentialsParticles = true;
             }
-            else
-            {
-                // Lagrangian field output also needs 1st-order phi for SPT density: keep phi, combine into phi2 and phi3a
-                #pragma omp parallel for
-                for (size_t i = 0; i < phi.size(0); ++i) {
-                    for (size_t j = 0; j < phi.size(1); ++j) {
-                        for (size_t k = 0; k < phi.size(2); ++k) {
-                            const size_t idx = phi.get_idx(i, j, k);
-                            const auto p1  = phi.kelem(idx);
-                            const auto p2  = phi2.kelem(idx);
-                            const auto p3a = phi3a.kelem(idx);
-                            const auto p3b = phi3b.kelem(idx);
-                            phi2.kelem(idx)  = ((p1 + p2) + p3a) + p3b;
-                            phi3a.kelem(idx) = (vfac1 * p1 + vfac2 * p2) + (vfac3a * p3a + vfac3b * p3b);
-                        }
-                    }
-                }
-                phi3b.reset();
-                bCombinedPotentialsLagrangian = true;
-            }
+            if (vpot != &phi3a) phi3a.reset();
+            phi3b.reset();
         }
     }
 
@@ -1139,7 +1098,7 @@ int run( config_file& the_config )
                             for (size_t k = 0; k < phi.size(2); ++k) {
                                 size_t idx = phi.get_idx(i,j,k);
                                 ccomplex_t phitot;
-                                if( bCombinedPotentialsParticles || bCombinedPotentialsLagrangian ){
+                                if( vpot != nullptr ){
                                     phitot = phi2.kelem(idx);
                                 }else{
                                     phitot = phi.kelem(idx);
@@ -1185,7 +1144,7 @@ int run( config_file& the_config )
                         the_output_plugin->write_grid_data( tmp, this_species, fc );
                     }
                 }
-                if( bLastSpecies && (bCombinedPotentialsParticles || bCombinedPotentialsLagrangian) ){
+                if( bLastSpecies && vpot != nullptr ){
                     phi2.reset();
                 }
 
@@ -1204,10 +1163,8 @@ int run( config_file& the_config )
                                 size_t idx = phi.get_idx(i,j,k);
                                 
                                 ccomplex_t phitot_v;
-                                if( bCombinedPotentialsParticles ){
-                                    phitot_v = phi.kelem(idx);
-                                }else if( bCombinedPotentialsLagrangian ){
-                                    phitot_v = phi3a.kelem(idx);
+                                if( vpot != nullptr ){
+                                    phitot_v = vpot->kelem(idx);
                                 }else{
                                     phitot_v = vfac1 * phi.kelem(idx);
                                     

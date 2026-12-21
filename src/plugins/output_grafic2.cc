@@ -84,7 +84,7 @@ public:
             abort();
         }
 
-        bhavebaryons_ = cf_.get_value_safe<bool>("setup", "baryons", false);
+        bhavebaryons_ = cf_.get_value_safe<bool>("setup", "DoBaryons", cf_.get_value_safe<bool>("setup", "baryons", false));
 
         header_.n1 = ngrid;
         header_.n2 = ngrid;

@@ -370,11 +370,7 @@ void Grid_FFT<data_t, bdistributed>::FourierInterpolateCopyTo( grid_fft_t &grid_
         if( offsets_recv[i+1] < offsets_recv[i] + sizes_recv[i] ) offsets_recv[i+1] = offsets_recv[i] + sizes_recv[i];
     }
 
-    const MPI_Datatype datatype =
-        (typeid(data_t) == typeid(float)) ? MPI_C_FLOAT_COMPLEX 
-        : (typeid(data_t) == typeid(double)) ? MPI_C_DOUBLE_COMPLEX 
-        : (typeid(data_t) == typeid(long double)) ? MPI_C_LONG_DOUBLE_COMPLEX
-        : MPI_BYTE;
+    const MPI_Datatype datatype = MPI::get_datatype<ccomplex_t>();
 
     const size_t slicesz = grid_from.size(1) * grid_from.size(3);
 
@@ -789,10 +785,9 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
             }
 
             H5Dclose(dset_id);
-
-            delete[] buf;
         }
 
+        delete[] buf;
         H5Fclose(file_id);
         return;
     }
@@ -1038,10 +1033,9 @@ void Grid_FFT<data_t, bdistributed>::Write_to_HDF5(std::string fname, std::strin
 #endif
 
             H5Dclose(dset_id);
-
-            delete[] buf;
         }
 
+        delete[] buf;
         H5Fclose(file_id);
 
 #if defined(USE_MPI) && !defined(USE_MPI_IO)
