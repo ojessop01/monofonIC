@@ -14,6 +14,10 @@
   grid was already ≥ `GridRes` are unchanged. Legacy option: `[random] PanphasiaLegacyGridSize = yes`.
 - **g_NL** had the opposite sign to the convention of f_NL; both now expand the same Phi. All runs
   with `gnl != 0`: 4.7e-4 relative rms in phi(1) (64³, 200 Mpc/h, `gnl = 1e5`; linear in gnl).
+- **`DoBaryonVrel = yes` with PPT baryons** (grafic2 with `grafic_use_SPT = no`, generic with
+  `generic_out_eulerian = yes`): the mode was applied to the CDM but not to the PPT gas. It is now
+  ignored with a warning; CDM velocities change by f_b v_bc (up to 4% of their rms; 32³, 20 Mpc/h,
+  `zstart = 150`, `ztarget = 100`), `ic_massc` by up to 5e-4. No legacy option.
 
 ### Other changes
 
