@@ -7,6 +7,15 @@
 - **2LPT** (`LPTorder >= 2`): the source is computed from squares only,
   (tr H)²/2 − Σ H_ii²/2 − Σ_{i<j} H_ij². Round-off only: about 6e-16 relative in displacements
   and velocities (256³ and 384³ tests). No legacy option.
+- **PANPHASIA, old descriptors (`[Panph1,...]`)**: the PANPHASIA grid is now at least `GridRes`.
+  It was `GridRes` rounded down to base·2ⁿ (base 9, `GridRes = 1728` gave 1152³) unless
+  `PanphasiaMinRootResolution` was larger, leaving the modes above its Nyquist frequency empty
+  (white-noise variance 0.27 instead of 1 at `GridRes = 54` with a 36³ grid). Configurations whose
+  grid was already ≥ `GridRes` are unchanged. Legacy option: `[random] PanphasiaLegacyGridSize = yes`.
+- **g_NL** had the opposite sign to the convention of f_NL; both now expand the same Phi. All runs
+  with `gnl != 0`: 4.7e-4 relative rms in phi(1) (64³, 200 Mpc/h, `gnl = 1e5`; linear in gnl).
+- **MUSIC1 generator with more than one MPI task**: every task now fills its slab; before, only
+  task 0 did and the other slabs were zero (noise variance about 1/N on N tasks). No legacy option.
 
 ### Other changes
 
@@ -23,6 +32,20 @@
   the header records `LPT Order = 3` if `LPTorder` is not set.
 - **Fix:** the regression tests pass in single precision builds. They compared to the double precision
   references at 1e-9; the ICs agree to 5e-6.
+- **Fix:** PANPHASIA with old descriptors no longer hangs when `GridRes` is below half the descriptor base.
+- **Fix:** PANPHASIA-HO errors while computing the field now stop the run instead of only being logged.
+- **Change:** PANPHASIA with old descriptors stops if `[setup] shift_x/y/z` are non-zero (they were ignored).
+- **Fix:** PANPHASIA descriptors longer than 100 characters are rejected instead of overflowing a buffer.
+- **Change:** `cosmology/norm` set without fnl or gnl gives a warning that it has no effect; it only
+  applies to non-Gaussian runs.
+- **Addition:** test `test_mpi_consistency_music1`.
+- **Fix:** MUSIC1 `[random] cubesize` must be a power of 2; other values repeated rows of the noise.
+- **Fix:** MUSIC1 `[random] restart = yes` stops with an error; it crashed with a segmentation fault.
+- **Change:** MUSIC1 `[random] music2_rng` never had an effect; it now gives a warning and is no longer in
+  `example.conf`.
+- **Change:** MUSIC1: removed a mean subtraction in the noise generator that had no effect.
+- **Addition:** MUSIC1 `[random] seed_hash = yes` makes nearby seeds give independent noise (by default
+  seeds 100 and 101 share 7 of 8 noise cubes at 64³); a warning when two levels share cubes.
 
 ## v1.2b (4 December 2026)
 
