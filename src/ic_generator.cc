@@ -236,7 +236,14 @@ int run( config_file& the_config )
     const bool bDoBaryons = the_config.get_value_safe<bool>("setup", "DoBaryons", false );
     music::ilog << "Baryon ICs are " << colors::CONFIG_VALUE << (bDoBaryons?"enabled":"disabled") << colors::RESET << std::endl;
     //! enable also back-scaled decaying relative velocity mode? only first order!
-    const bool bDoLinearBCcorr = the_config.get_value_safe<bool>("setup", "DoBaryonVrel", false);
+    //! Not with PPT (Eulerian) baryons, which cannot carry it; it is then left out for all species
+    const bool bVrelRequested = the_config.get_value_safe<bool>("setup", "DoBaryonVrel", false);
+    const bool bPPTBaryons = bDoBaryons && the_output_plugin->write_species_as(cosmo_species::baryon) == output_type::field_eulerian;
+    const bool bDoLinearBCcorr = bVrelRequested && !bPPTBaryons;
+    if( bVrelRequested && bPPTBaryons ){
+        music::wlog << "DoBaryonVrel = yes is ignored: the baryons are written with PPT, which cannot include the relative velocity mode, "
+                    << "so it is left out for the dark matter too. Use particle output, grafic_use_SPT = yes or generic_out_eulerian = no to include it." << std::endl;
+    }
     music::ilog << "Baryon linear relative velocity mode is " << colors::CONFIG_VALUE << (bDoLinearBCcorr?"enabled":"disabled") << colors::RESET << std::endl;
     // compute mass fractions 
     std::map< cosmo_species, double > Omega;
