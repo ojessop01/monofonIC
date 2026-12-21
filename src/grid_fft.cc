@@ -561,7 +561,7 @@ void Grid_FFT<data_t, bdistributed>::Read_from_HDF5(const std::string Filename, 
     H5Eset_auto(NULL, NULL);
 
     //... probe dataset opening
-    hid_t HDF_DatasetID = (HDF_FileID < 0) ? -1 : H5Dopen(HDF_FileID, ObjName.c_str());
+    hid_t HDF_DatasetID = H5Dopen(HDF_FileID, ObjName.c_str());
 
     //... restore previous error handler
     H5Eset_auto(old_func, old_client_data);
@@ -569,23 +569,20 @@ void Grid_FFT<data_t, bdistributed>::Read_from_HDF5(const std::string Filename, 
     //... dataset did not exist or was empty
     if (HDF_DatasetID < 0)
     {
-        music::elog << "Dataset \'" << ObjName.c_str() << "\' in file " << Filename << " does not exist or is empty." << std::endl;
-        if (HDF_FileID >= 0)
-            H5Fclose(HDF_FileID);
+        music::elog << "Dataset \'" << ObjName.c_str() << "\' does not exist or is empty." << std::endl;
+        H5Fclose(HDF_FileID);
         abort();
     }
 
     //... get space associated with dataset and its extensions
     hid_t HDF_DataspaceID = H5Dget_space(HDF_DatasetID);
 
-    hsize_t dimsize[3] = {0, 0, 0};
+    hsize_t dimsize[3];
 
-    if (H5Sget_simple_extent_ndims(HDF_DataspaceID) != 3)
-    {
-        music::elog << "Dataset \'" << ObjName << "\' is not three-dimensional." << std::endl;
-        abort();
-    }
     H5Sget_simple_extent_dims(HDF_DataspaceID, dimsize, NULL);
+
+    assert(dimsize[0] == dimsize[1] && dimsize[0] == dimsize[2]);
+    music::ilog << "Read external constraint data of dimensions " << dimsize[0] << "**3." << std::endl;
 
     const std::array<size_t, 3> input_dims{
         static_cast<size_t>(dimsize[0]),
@@ -609,7 +606,22 @@ void Grid_FFT<data_t, bdistributed>::Read_from_HDF5(const std::string Filename, 
         this->allocate();
 
     //... read the local slab plane by plane, HDF5 converts from the precision stored in the file
-    std::vector<data_t> Data(n_[1] * n_[2]);
+    hsize_t HDF_StorageSize = dimsize[1] * dimsize[2];
+
+    //... adjust the array size to hold the data
+    std::vector<data_t> Data;
+    Data.reserve(HDF_StorageSize);
+    Data.assign(HDF_StorageSize, (data_t)0);
+
+    if (Data.capacity() < HDF_StorageSize)
+    {
+        music::elog << "Not enough memory to store all data in HDFReadDataset!" << std::endl;
+        H5Sclose(HDF_DataspaceID);
+        H5Dclose(HDF_DatasetID);
+        H5Fclose(HDF_FileID);
+        abort();
+    }
+
     hsize_t offset[3] = {0, 0, 0}, count[3] = {1, dimsize[1], dimsize[2]};
     hid_t HDF_MemspaceID = H5Screate_simple(3, count, NULL);
 
@@ -619,7 +631,7 @@ void Grid_FFT<data_t, bdistributed>::Read_from_HDF5(const std::string Filename, 
         H5Sselect_hyperslab(HDF_DataspaceID, H5S_SELECT_SET, offset, NULL, count, NULL);
         if (H5Dread(HDF_DatasetID, HDF_Type, HDF_MemspaceID, HDF_DataspaceID, H5P_DEFAULT, &Data[0]) < 0)
         {
-            music::elog << "Error reading dataset \'" << ObjName << "\' from " << Filename << std::endl;
+            music::elog << "Something went wrong while reading!" << std::endl;
             abort();
         }
 
@@ -633,8 +645,6 @@ void Grid_FFT<data_t, bdistributed>::Read_from_HDF5(const std::string Filename, 
     H5Sclose(HDF_DataspaceID);
     H5Dclose(HDF_DatasetID);
     H5Fclose(HDF_FileID);
-
-    music::ilog << "Read dataset \'" << ObjName << "\' (" << dimsize[0] << "x" << dimsize[1] << "x" << dimsize[2] << ") from " << Filename << std::endl;
 }
 
 template <typename data_t, bool bdistributed>

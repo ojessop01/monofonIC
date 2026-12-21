@@ -41,8 +41,9 @@
 - **Addition:** random generator `FILE` reads the white noise from an HDF5 file, e.g. one written with
   `WhiteNoiseOnly = yes`. ICs agree with generating the noise directly to round-off (1e-15).
 - **Addition:** test `test_white_noise_file`.
-- **Change:** `WhiteNoiseOnly` writes the noise without `DoFixing` and `DoInversion`; they are applied
-  when the file is read, so one file serves both runs of a paired set.
+- **Fix:** `WhiteNoiseOnly` applied `DoFixing` and `DoInversion` when writing the noise, so reading the file
+  with the same settings applied them twice. They are now applied only when the file is read, so one file
+  serves both runs of a paired set. No ICs change: no released version could read the file back.
 
 ## v1.2b (4 December 2026)
 

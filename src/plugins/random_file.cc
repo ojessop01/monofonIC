@@ -23,6 +23,8 @@
 #include <cmath>
 #include <limits>
 
+#include <hdf5.h>
+
 //! Reads a real-space white noise field of GridRes^3 cells from an HDF5 file, e.g. one written
 //! with [setup] WhiteNoiseOnly = yes. Each task reads only its own slab.
 class RNG_file : public RNG_plugin
@@ -39,16 +41,33 @@ public:
 
     bool isMultiscale() const { return false; }
 
+    //! machine epsilon of the floating-point type the dataset is stored in (double or float)
+    double stored_epsilon() const
+    {
+        double eps = std::numeric_limits<float>::epsilon();
+        hid_t file = H5Fopen(fname_.c_str(), H5F_ACC_RDONLY, H5P_DEFAULT);
+        hid_t dset = H5Dopen2(file, dset_.c_str(), H5P_DEFAULT);
+        hid_t type = H5Dget_type(dset);
+        if (H5Tget_class(type) == H5T_FLOAT && H5Tget_size(type) >= sizeof(double))
+            eps = std::numeric_limits<double>::epsilon();
+        H5Tclose(type);
+        H5Dclose(dset);
+        H5Fclose(file);
+        return eps;
+    }
+
     void Fill_Grid(Grid_FFT<real_t> &g)
     {
         g.Read_from_HDF5(fname_, dset_);
 
         // Modes that the generator set to zero (e.g. the Nyquist planes of NGenIC) are only zero up to
         // round-off after the transform to real space and back. DoFixing would raise them to unit
-        // amplitude, so they are set to zero again: all modes below 100 times the single precision
-        // round-off of the rms mode amplitude.
+        // amplitude, so they are set to zero again: all modes below 100 times the round-off of the
+        // precision the dataset is stored in, relative to the rms of the k-space modes after the
+        // forward transform.
+        const double eps = stored_epsilon();
         g.FourierTransformForward();
-        const real_t tol = 100.0 * std::numeric_limits<float>::epsilon() * g.std();
+        const real_t tol = 100.0 * eps * g.std();
         g.apply_function_k([&](ccomplex_t &w) { return (std::abs(w) < tol) ? ccomplex_t(0.0) : w; });
     }
 };

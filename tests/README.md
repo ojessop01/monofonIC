@@ -91,7 +91,7 @@ Convention: the convolutions drop the Nyquist modes of the input fields and set 
 
 | Test Name | Description |
 |-----------|-------------|
-| `test_white_noise_file` | Writes the white noise of `test_1lpt_sc_generic.conf` with `[setup] WhiteNoiseOnly = yes`, reads it back with `[random] generator = FILE` and compares the ICs to the reference of `test_1lpt_sc_generic`. Then the same with `DoFixing` and `DoInversion`, compared to generating the noise directly. With MPI the file is read on 2 tasks (slab-wise reading). Script: `tests/scripts/test_white_noise_file.sh`. |
+| `test_white_noise_file` | Writes the white noise of `test_1lpt_sc_generic.conf` with `[setup] WhiteNoiseOnly = yes`, reads it back with `[random] generator = FILE` and compares the ICs to generating the noise directly, both with `DoFixing` and `DoInversion`. With MPI the file is read on 2 tasks (slab-wise reading). Script: `tests/scripts/test_white_noise_file.sh`. |
 
 ## Running Tests
 
