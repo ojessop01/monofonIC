@@ -17,8 +17,8 @@
 
 ### Other changes
 
-- **Addition:** `DoBaryonVrelSecondOrder` adds the second-order baryon-CDM relative-mode terms
-  (growing × decaying, constant × decaying, decaying × decaying) to particle masses and velocities; off by default.
+- **Addition:** `BaryonVrelOrder = 2, 3` adds second- and third-order baryon-CDM relative modes to masses and
+  velocities of particle and Lagrangian field output. Default 1 (unchanged ICs).
 - **Change:** 2LPT needs one convolution buffer less: peak memory with field output is 0.61 of
   v1.2b (384³).
 - **Change:** the 3LPT potentials are combined for particle output and grids are allocated later

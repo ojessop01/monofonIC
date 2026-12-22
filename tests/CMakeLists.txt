@@ -308,6 +308,31 @@ if(MPI_CXX_FOUND)
 endif()
 
 #########################################################################################
+# Higher-order baryon-CDM relative modes: residuals of the two-fluid equations
+#########################################################################################
+
+if(NOT CODE_PRECISION STREQUAL "FLOAT") # the residuals are below single precision
+    add_executable(test_relative_modes
+        ${CMAKE_CURRENT_SOURCE_DIR}/test_relative_modes.cc
+        ${PROJECT_SOURCE_DIR}/src/grid_fft.cc
+        ${PROJECT_SOURCE_DIR}/src/logger.cc
+    )
+    foreach(PROP LINK_LIBRARIES LINK_OPTIONS COMPILE_DEFINITIONS INCLUDE_DIRECTORIES)
+        get_target_property(PROP_VALUE ${PRGNAME} ${PROP})
+        if(PROP_VALUE)
+            set_property(TARGET test_relative_modes PROPERTY ${PROP} ${PROP_VALUE})
+        endif()
+    endforeach()
+    add_test(NAME test_relative_modes COMMAND $<TARGET_FILE:test_relative_modes>)
+    set_tests_properties(test_relative_modes PROPERTIES TIMEOUT 120 LABELS "relative-modes")
+    if(MPI_CXX_FOUND)
+        add_test(NAME test_relative_modes_np3
+                 COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 3 --oversubscribe $<TARGET_FILE:test_relative_modes>)
+        set_tests_properties(test_relative_modes_np3 PROPERTIES TIMEOUT 120 LABELS "relative-modes;mpi")
+    endif()
+endif()
+
+#########################################################################################
 # Transfer function regression tests
 #########################################################################################
 
