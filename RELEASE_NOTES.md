@@ -14,11 +14,18 @@
   grid was already ≥ `GridRes` are unchanged. Legacy option: `[random] PanphasiaLegacyGridSize = yes`.
 - **g_NL** had the opposite sign to the convention of f_NL; both now expand the same Phi. All runs
   with `gnl != 0`: 4.7e-4 relative rms in phi(1) (64³, 200 Mpc/h, `gnl = 1e5`; linear in gnl).
+- **PPT baryons with `DoBaryonVrel = yes`** (grafic2, generic Eulerian output) now carry the relative velocity, which
+  was missing: P_b/P_c changes by 0.8% at z = 19 (RAMSES, `zstart = 24`). No legacy option.
+- **PPT output**: hbar is 1.5 instead of 1.01 times the smallest value that the grid resolves. The wave function aliased,
+  which lowered the density power by 0.5% on all scales; now 0.1% (128³, 250 Mpc/h). The loss near the grid scale at
+  late starts grows (3.3% instead of 2.7% at k_Ny/2, `zstart = 24`). Legacy option: `[setup] PPTHbarFactor = 1.01`.
+- **PPT output with `LPTorder = 3`** is now third order. It was second order, while particles used 3LPT: P_b/P_c of
+  grafic2 output changes by 0.04% on large scales and 0.2% at k_Ny/2 (`zstart = 24`). No legacy option.
 
 ### Other changes
 
-- **Addition:** `DoBaryonVrelSecondOrder` adds the second-order baryon-CDM relative-mode terms
-  (growing × decaying, constant × decaying, decaying × decaying) to particle masses and velocities; off by default.
+- **Addition:** `BaryonVrelOrder = 2, 3` adds second- and third-order baryon-CDM relative modes to masses and
+  velocities. Default 1 (unchanged ICs).
 - **Change:** 2LPT needs one convolution buffer less: peak memory with field output is 0.61 of
   v1.2b (384³).
 - **Change:** the 3LPT potentials are combined for particle output and grids are allocated later

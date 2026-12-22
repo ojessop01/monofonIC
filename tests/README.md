@@ -53,6 +53,11 @@ All tests use:
 
 **Note**: This test is automatically skipped if MPI is not available.
 
+### Higher-Order Relative Modes
+
+`test_relative_modes` (also on 3 MPI tasks) inserts the second- and third-order baryon-CDM relative modes of `relative_modes.hh` into the
+equations of two cold fluids and checks that the residuals scale as amplitude^(order+1). No reference file. Not built in single precision.
+
 ### LPT Analytical Tests
 
 Three additional tests (`test_plane_wave_model1`, `test_plane_wave_model2`, `test_plane_wave_model3`) exercise the built-in plane-wave diagnostics to confirm that the LPT implementation reproduces simple, fully-analytic solutions:
