@@ -259,6 +259,13 @@ int run( config_file& the_config )
         throw std::runtime_error("Orszag convolver for BaryonVrelOrder > 1 requires even grid size!");
     }
 #endif
+    //! hbar of the PPT (Eulerian) fields in units of the smallest value that the grid can resolve
+    const real_t PPTHbarFactor = the_config.get_value_safe<double>("setup", "PPTHbarFactor", 1.5);
+    if( PPTHbarFactor < 1.0 ){
+        music::elog << "ERROR: PPTHbarFactor must be at least 1" << std::endl;
+        throw std::runtime_error("PPTHbarFactor must be at least 1");
+    }
+
     // compute mass fractions 
     std::map< cosmo_species, double > Omega;
     if( bDoBaryons ){
@@ -1020,7 +1027,7 @@ int run( config_file& the_config )
                     real_t local_maxdphi = maxdphi;
                     MPI_Allreduce( &local_maxdphi, &maxdphi, 1, MPI::get_datatype<real_t>(), MPI_MAX, MPI_COMM_WORLD );
                 #endif
-                const real_t hbar_safefac = 1.01;
+                const real_t hbar_safefac = PPTHbarFactor;
                 const real_t hbar = maxdphi / M_PI / Dplus0 * hbar_safefac;
                 music::ilog << "Semiclassical PT : hbar = " << hbar << " (limited by initial potential, safety=" << hbar_safefac << ")." << std::endl;
                 

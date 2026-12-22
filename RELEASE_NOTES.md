@@ -16,6 +16,9 @@
   with `gnl != 0`: 4.7e-4 relative rms in phi(1) (64³, 200 Mpc/h, `gnl = 1e5`; linear in gnl).
 - **PPT baryons with `DoBaryonVrel = yes`** (grafic2, generic Eulerian output) now carry the relative velocity, which
   was missing: P_b/P_c changes by 0.8% at z = 19 (RAMSES, `zstart = 24`). No legacy option.
+- **PPT output**: hbar is 1.5 instead of 1.01 times the smallest value that the grid resolves. The wave function aliased,
+  which lowered the density power by 0.5% on all scales; now 0.1% (128³, 250 Mpc/h). The loss near the grid scale at
+  late starts grows (3.3% instead of 2.7% at k_Ny/2, `zstart = 24`). Legacy option: `[setup] PPTHbarFactor = 1.01`.
 
 ### Other changes
 
