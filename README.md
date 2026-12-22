@@ -12,7 +12,7 @@ Currently supported features (the list is growing, so check back):
 
 - Support for up to 3rd order Lagrangian perturbation theory (i.e. 1,2, and 3LPT)
 
-- Support for PPT (Semiclassical PT for Eulerian grids) up to 2nd order
+- Support for PPT (Semiclassical PT for Eulerian grids) up to 3rd order
 
 - Support for mixed CDM+baryon sims 
 

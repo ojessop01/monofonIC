@@ -793,6 +793,46 @@ int run( config_file& the_config )
         music::ilog << std::setw(70) << std::setfill(' ') << std::right << "took : " << std::setw(8) << get_wtime() - wtime << "s" << std::endl;
     }
 
+    //======================================================================
+    //... compute the third-order effective potential of PPT ....
+    //======================================================================
+    // Trajectories x = q + D Psi1 + D^2 Psi2 + D^3 Psi3 obey d^2x/dD^2 = F2(x) + D F3(x) with F2 = 2 Psi2 and
+    // F3 = 6 Psi3 - 2 (Psi1.grad) Psi2, which is a gradient (the transverse part of 3LPT cancels): D^3 F3 = grad(phi3e)
+    Grid_FFT<real_t> phi3e({ngrid, ngrid, ngrid}, {boxlen, boxlen, boxlen}, false);
+    if (LPTorder > 2 && bAnyEulerian)
+    {
+        phi.FourierTransformForward();
+        phi2.FourierTransformForward();
+        phi3a.FourierTransformForward();
+        phi3b.FourierTransformForward();
+        phi3e.allocate();
+        phi3e.zero();
+        phi3e.FourierTransformForward(false);
+        auto grad = [](auto &f, int a) {
+            return [&f, a](size_t i, size_t j, size_t k) -> ccomplex_t { return f.gradient(a, {i, j, k}) * f.kelem(i, j, k); };
+        };
+        auto hess = [](auto &f, int a, int b) {
+            return [&f, a, b](size_t i, size_t j, size_t k) -> ccomplex_t { return f.gradient(a, {i, j, k}) * f.gradient(b, {i, j, k}) * f.kelem(i, j, k); };
+        };
+        auto grad_lap = [](auto &f, int a) {
+            return [&f, a](size_t i, size_t j, size_t k) -> ccomplex_t {
+                ccomplex_t lap(0.0);
+                for (int b = 0; b < 3; ++b) lap += f.gradient(b, {i, j, k}) * f.gradient(b, {i, j, k});
+                return f.gradient(a, {i, j, k}) * lap * f.kelem(i, j, k);
+            };
+        };
+        // div[(grad phi . grad) grad phi2] = phi,a phi2,abb + phi,ab phi2,ab
+        for (int a = 0; a < 3; ++a)
+        {
+            Conv->convolve2(grad(phi, a), grad_lap(phi2, a), op::multiply_add_to(phi3e, -2.0 * g1 * g2));
+            for (int b = a; b < 3; ++b)
+                Conv->convolve2(hess(phi, a, b), hess(phi2, a, b), op::multiply_add_to(phi3e, ((a == b) ? -2.0 : -4.0) * g1 * g2));
+        }
+        phi3e.apply_InverseLaplacian();
+        phi3e.assign_function_of_grids_k([&](auto pe, auto pa, auto pb) { return pe + real_t(6.0 * g3a) * pa + real_t(6.0 * g3b) * pb; }, phi3e, phi3a, phi3b);
+        phi3e.zero_DC_mode();
+    }
+
     ///... all non-linear terms are computed, free the convolution buffers
     Conv.reset();
 
@@ -1035,11 +1075,18 @@ int run( config_file& the_config )
                     psi.assign_function_of_grids_r([hbar,Dplus0]( real_t pphi, real_t prho ){
                         return prho * std::exp(ccomplex_t(0.0,1.0/hbar) * (pphi / Dplus0)); // divide by Dplus since phi already contains it
                     }, phi, rho );
-                }else if( LPTorder >= 2 ){
+                }else if( LPTorder == 2 ){
                     phi2.FourierTransformBackward();
                     // we don't have a 1/2 in the Veff term because pre-factor is already 3/7
                     psi.assign_function_of_grids_r([hbar,Dplus0]( real_t pphi, real_t pphi2, real_t prho ){
                         return prho * std::exp(ccomplex_t(0.0,1.0/hbar) * (pphi + pphi2) / Dplus0);
+                    }, phi, phi2, rho );
+                }else{
+                    // third order: kicks at D' = 0, D/2, D with Simpson weights 1/6, 2/3, 1/6
+                    phi2.FourierTransformBackward();
+                    phi3e.FourierTransformBackward();
+                    psi.assign_function_of_grids_r([hbar,Dplus0]( real_t pphi, real_t pphi2, real_t prho ){
+                        return prho * std::exp(ccomplex_t(0.0,1.0/hbar) * (pphi + pphi2 / real_t(3.0)) / Dplus0);
                     }, phi, phi2, rho );
                 }
                 if( bLastSpecies ){
@@ -1047,17 +1094,32 @@ int run( config_file& the_config )
                 }
 
                 //======================================================================
-                // evolve wave-function (one drift step) psi = psi *exp(-i hbar *k^2 dt / 2)
+                // evolve wave-function (one drift step, two at third order) psi = psi *exp(-i hbar *k^2 dt / 2)
                 //======================================================================
-                auto propagate = [&]( Grid_FFT<ccomplex_t>& f ){
+                auto drift = [&]( Grid_FFT<ccomplex_t>& f, real_t dD ){
                     f.FourierTransformForward();
-                    f.apply_function_k_dep([hbar,Dplus0]( auto epsi, auto k ){
+                    f.apply_function_k_dep([hbar,dD]( auto epsi, auto k ){
                         auto k2 = k.norm_squared();
-                        return epsi * std::exp( - ccomplex_t(0.0,0.5)*hbar* k2 * Dplus0);
+                        return epsi * std::exp( - ccomplex_t(0.0,0.5)*hbar* k2 * dD);
                     });
                     f.FourierTransformBackward();
-
-                    if( LPTorder >= 2 ){
+                };
+                // phase kick by c2 phi2 + c3 phi3e
+                auto kick = [&]( Grid_FFT<ccomplex_t>& f, real_t c2, real_t c3 ){
+                    f.assign_function_of_grids_r([&](auto ppsi, auto pphi2, auto pphi3) {
+                        return ppsi * std::exp(ccomplex_t(0.0,1.0/hbar) * (c2 * pphi2 + c3 * pphi3) / Dplus0);
+                    }, f, phi2, phi3e);
+                };
+                auto propagate = [&]( Grid_FFT<ccomplex_t>& f ){
+                    if( LPTorder > 2 ){
+                        drift(f, 0.5 * Dplus0);
+                        kick(f, 4.0/3.0, 1.0/3.0);
+                        drift(f, 0.5 * Dplus0);
+                        kick(f, 1.0/3.0, 1.0/6.0);
+                        return;
+                    }
+                    drift(f, Dplus0);
+                    if( LPTorder == 2 ){
                         f.assign_function_of_grids_r([&](auto ppsi, auto pphi2) {
                             return ppsi * std::exp(ccomplex_t(0.0,1.0/hbar) * (pphi2) / Dplus0);
                         }, f, phi2);
@@ -1071,6 +1133,7 @@ int run( config_file& the_config )
                 propagate(psi);
                 if( bLastSpecies && !bPPTVrel ){
                     phi2.reset();
+                    phi3e.reset();
                 }
 
                 //======================================================================
@@ -1145,6 +1208,7 @@ int run( config_file& the_config )
                 if( bLastSpecies ){
                     tmp.reset();
                     phi2.reset();
+                    phi3e.reset();
                     wnoise.reset();
                     bc = relative_modes();
                 }

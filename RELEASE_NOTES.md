@@ -19,6 +19,8 @@
 - **PPT output**: hbar is 1.5 instead of 1.01 times the smallest value that the grid resolves. The wave function aliased,
   which lowered the density power by 0.5% on all scales; now 0.1% (128³, 250 Mpc/h). The loss near the grid scale at
   late starts grows (3.3% instead of 2.7% at k_Ny/2, `zstart = 24`). Legacy option: `[setup] PPTHbarFactor = 1.01`.
+- **PPT output with `LPTorder = 3`** is now third order. It was second order, while particles used 3LPT: P_b/P_c of
+  grafic2 output changes by 0.04% on large scales and 0.2% at k_Ny/2 (`zstart = 24`). No legacy option.
 
 ### Other changes
 
