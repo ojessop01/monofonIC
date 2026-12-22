@@ -14,11 +14,13 @@
   grid was already ≥ `GridRes` are unchanged. Legacy option: `[random] PanphasiaLegacyGridSize = yes`.
 - **g_NL** had the opposite sign to the convention of f_NL; both now expand the same Phi. All runs
   with `gnl != 0`: 4.7e-4 relative rms in phi(1) (64³, 200 Mpc/h, `gnl = 1e5`; linear in gnl).
+- **PPT baryons with `DoBaryonVrel = yes`** (grafic2, generic Eulerian output) now carry the relative velocity, which
+  was missing: P_b/P_c changes by 0.8% at z = 19 (RAMSES, `zstart = 24`). No legacy option.
 
 ### Other changes
 
 - **Addition:** `BaryonVrelOrder = 2, 3` adds second- and third-order baryon-CDM relative modes to masses and
-  velocities of particle and Lagrangian field output. Default 1 (unchanged ICs).
+  velocities. Default 1 (unchanged ICs).
 - **Change:** 2LPT needs one convolution buffer less: peak memory with field output is 0.61 of
   v1.2b (384³).
 - **Change:** the 3LPT potentials are combined for particle output and grids are allocated later

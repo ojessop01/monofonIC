@@ -536,11 +536,6 @@ int run( config_file& the_config )
         if (otype == output_type::particles || otype == output_type::field_lagrangian)
             bAnyParticlesOrLagrangian = true;
     }
-    if (BaryonVrelOrder > 1 && bAnyEulerian)
-    {
-        music::elog << "ERROR: BaryonVrelOrder > 1 is implemented for particle and Lagrangian field output only" << std::endl;
-        throw std::runtime_error("BaryonVrelOrder > 1 is not implemented for Eulerian (PPT) output");
-    }
 
     //======================================================================
     //... compute 1LPT displacement potential ....
@@ -967,6 +962,10 @@ int run( config_file& the_config )
                 //======================================================================
                 // use QPT to get density and velocity fields
                 //======================================================================
+                // relative modes: the density contrast goes into the amplitude of the initial wave function, as into the
+                // masses of particles; the relative velocity u(q) is transported by the same propagator, using
+                // U[u psi_ini](x) = u(q(x)) U[psi_ini](x) + O(hbar)
+                const bool bPPTVrel = bDoBaryons && bDoLinearBCcorr;
                 Grid_FFT<ccomplex_t> psi({ngrid, ngrid, ngrid}, {boxlen, boxlen, boxlen});
                 Grid_FFT<real_t> rho({ngrid, ngrid, ngrid}, {boxlen, boxlen, boxlen});
 
@@ -976,10 +975,15 @@ int run( config_file& the_config )
                 wnoise.FourierTransformForward();
                 rho.FourierTransformForward(false);
                 rho.assign_function_of_grids_kdep( [&]( auto k, auto wn ){
-                    return wn * the_cosmo_calc->get_amplitude_delta_bc(k.norm(), false);
+                    return wn * the_cosmo_calc->get_amplitude_delta_bc(k.norm(), bPPTVrel);
                 }, wnoise );
-                if( bLastSpecies ){
+                if( bLastSpecies && !bPPTVrel ){
                     wnoise.reset();
+                }
+                if( BaryonVrelOrder > 1 ){
+                    rho.assign_function_of_grids_k( [&]( auto prho, auto mr, auto mm ){
+                        return prho + mr + mm / C_species;
+                    }, rho, *bc.mass_r, *bc.mass_m );
                 }
                 rho.zero_DC_mode();
                 rho.FourierTransformBackward();
@@ -1038,20 +1042,28 @@ int run( config_file& the_config )
                 //======================================================================
                 // evolve wave-function (one drift step) psi = psi *exp(-i hbar *k^2 dt / 2)
                 //======================================================================
-                psi.FourierTransformForward();
-                psi.apply_function_k_dep([hbar,Dplus0]( auto epsi, auto k ){
-                    auto k2 = k.norm_squared();
-                    return epsi * std::exp( - ccomplex_t(0.0,0.5)*hbar* k2 * Dplus0);
-                });
-                psi.FourierTransformBackward();
+                auto propagate = [&]( Grid_FFT<ccomplex_t>& f ){
+                    f.FourierTransformForward();
+                    f.apply_function_k_dep([hbar,Dplus0]( auto epsi, auto k ){
+                        auto k2 = k.norm_squared();
+                        return epsi * std::exp( - ccomplex_t(0.0,0.5)*hbar* k2 * Dplus0);
+                    });
+                    f.FourierTransformBackward();
 
-                if( LPTorder >= 2 ){
-                    psi.assign_function_of_grids_r([&](auto ppsi, auto pphi2) {
-                        return ppsi * std::exp(ccomplex_t(0.0,1.0/hbar) * (pphi2) / Dplus0);
-                    }, psi, phi2);
-                    if( bLastSpecies ){
-                        phi2.reset();
+                    if( LPTorder >= 2 ){
+                        f.assign_function_of_grids_r([&](auto ppsi, auto pphi2) {
+                            return ppsi * std::exp(ccomplex_t(0.0,1.0/hbar) * (pphi2) / Dplus0);
+                        }, f, phi2);
                     }
+                };
+
+                Grid_FFT<ccomplex_t> psi_ini({ngrid, ngrid, ngrid}, {boxlen, boxlen, boxlen}, bPPTVrel);
+                if( bPPTVrel ){
+                    psi_ini.copy_from(psi);
+                }
+                propagate(psi);
+                if( bLastSpecies && !bPPTVrel ){
+                    phi2.reset();
                 }
 
                 //======================================================================
@@ -1087,11 +1099,47 @@ int run( config_file& the_config )
                             return vunit * std::real((std::conj(ppsi) * pgrad_psi - ppsi * std::conj(pgrad_psi)) / ccomplex_t(0.0, 2.0 / hbar)/real_t(1.0+prho));
                         }, psi, grad_psi, rho);
 
+                    if( bPPTVrel ){
+                        // relative velocity at the Lagrangian position, as for particles
+                        Grid_FFT<real_t> vrel({ngrid, ngrid, ngrid}, {boxlen, boxlen, boxlen});
+                        wnoise.FourierTransformForward();
+                        vrel.FourierTransformForward(false);
+                        #pragma omp parallel for
+                        for (size_t i = 0; i < vrel.size(0); ++i) {
+                            for (size_t j = 0; j < vrel.size(1); ++j) {
+                                for (size_t k = 0; k < vrel.size(2); ++k) {
+                                    const size_t idx = vrel.get_idx(i,j,k);
+                                    const real_t knorm = wnoise.get_k<real_t>(i,j,k).norm();
+                                    const ccomplex_t grad = lg.gradient(idim,vrel.get_k3(i,j,k));
+                                    vrel.kelem(idx) = -C_species * the_cosmo_calc->get_amplitude_theta_bc(knorm, true) * wnoise.kelem(idx) * grad / (knorm*knorm);
+                                    if( BaryonVrelOrder > 1 ){
+                                        vrel.kelem(idx) += grad * ( bc.phi_m->kelem(idx) + C_species * bc.phi_r->kelem(idx) ) + C_species * bc.vec_r[idim]->kelem(idx);
+                                        if( BaryonVrelOrder > 2 ) vrel.kelem(idx) += bc.vec_m[idim]->kelem(idx);
+                                    }
+                                }
+                            }
+                        }
+                        vrel.zero_DC_mode();
+                        vrel.FourierTransformBackward();
+
+                        grad_psi.FourierTransformBackward(false);
+                        grad_psi.assign_function_of_grids_r([]( auto ppsi, auto pv ){ return ppsi * pv; }, psi_ini, vrel);
+                        propagate(grad_psi);
+
+                        const real_t vrelunit = vfac1 / boxlen * the_output_plugin->velocity_unit();
+                        tmp.assign_function_of_grids_r([&](auto pv, auto ppsi, auto pupsi, auto prho) {
+                            return pv + vrelunit * std::real(std::conj(ppsi) * pupsi) / real_t(1.0+prho);
+                        }, tmp, psi, grad_psi, rho);
+                    }
+
                     fluid_component fc = (idim==0)? fluid_component::vx : ((idim==1)? fluid_component::vy : fluid_component::vz );
                     the_output_plugin->write_grid_data( tmp, this_species, fc );
                 }
                 if( bLastSpecies ){
                     tmp.reset();
+                    phi2.reset();
+                    wnoise.reset();
+                    bc = relative_modes();
                 }
             }
 
