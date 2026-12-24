@@ -166,6 +166,12 @@ public:
 
     this->read_table( filename );
 
+    if( pcf_->get_value_safe<bool>("setup", "DoBaryons", false) && pcf_->get_value_safe<bool>("setup", "DoBaryonVrel", false)
+        && pcf_->get_value_safe<double>("cosmology", "ztarget", 0.0) < 10.0 ){
+      music::wlog << "DoBaryonVrel = yes with a CAMB file at ztarget < 10: the file must be computed without reionisation, "
+                  << "otherwise the back-scaled baryon-CDM relative velocity is wrong." << std::endl;
+    }
+
     // set properties of this transfer function plugin:
     tf_distinct_ = true; // different density between CDM v.s. Baryon
     tf_withvel_ = true;  // using velocity transfer function

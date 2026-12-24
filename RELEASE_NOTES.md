@@ -48,6 +48,8 @@
   output logs one line per particle type.
 - **Fix:** `test_transfer_functions` fails when a transfer plugin throws (it passed with NaN);
   `test_mpi_consistency_panphasia` is registered only with `ENABLE_PANPHASIA`.
+- **Change:** `CAMB_file` warns if `DoBaryonVrel = yes` and `ztarget < 10`, where the table must be computed
+  without reionisation. `example.conf` gives the right plugin name (`CAMB_file`, not `file_CAMB`).
 
 ## v1.2b (4 December 2026)
 
