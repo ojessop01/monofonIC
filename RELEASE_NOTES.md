@@ -7,6 +7,15 @@
 - **2LPT** (`LPTorder >= 2`): the source is computed from squares only,
   (tr H)²/2 − Σ H_ii²/2 − Σ_{i<j} H_ij². Round-off only: about 6e-16 relative in displacements
   and velocities (256³ and 384³ tests). No legacy option.
+- **PANPHASIA, old descriptors (`[Panph1,...]`)**: the PANPHASIA grid is now at least `GridRes`.
+  It was `GridRes` rounded down to base·2ⁿ (base 9, `GridRes = 1728` gave 1152³) unless
+  `PanphasiaMinRootResolution` was larger, leaving the modes above its Nyquist frequency empty
+  (white-noise variance 0.27 instead of 1 at `GridRes = 54` with a 36³ grid). Configurations whose
+  grid was already ≥ `GridRes` are unchanged. Legacy option: `[random] PanphasiaLegacyGridSize = yes`.
+- **g_NL** had the opposite sign to the convention of f_NL; both now expand the same Phi. All runs
+  with `gnl != 0`: 4.7e-4 relative rms in phi(1) (64³, 200 Mpc/h, `gnl = 1e5`; linear in gnl).
+- **`ParticleLoad` in upper or mixed case** (e.g. `FCC`): now gives the named lattice; it silently
+  fell back to sc. No legacy option.
 
 ### Other changes
 
@@ -23,6 +32,24 @@
   the header records `LPT Order = 3` if `LPTorder` is not set.
 - **Fix:** the regression tests pass in single precision builds. They compared to the double precision
   references at 1e-9; the ICs agree to 5e-6.
+- **Fix:** PANPHASIA with old descriptors no longer hangs when `GridRes` is below half the descriptor base.
+- **Fix:** PANPHASIA-HO errors while computing the field now stop the run instead of only being logged.
+- **Change:** PANPHASIA with old descriptors stops if `[setup] shift_x/y/z` are non-zero (they were ignored).
+- **Fix:** PANPHASIA descriptors longer than 100 characters are rejected instead of overflowing a buffer.
+- **Change:** `cosmology/norm` set without fnl or gnl gives a warning that it has no effect; it only
+  applies to non-Gaussian runs.
+- **Change:** switches (e.g. `DoFixing`) accept yes/no, true/false, on/off or 1/0 in any case;
+  other values are an error instead of silently giving the default.
+- **Change:** `#`, `;` and `%` start a comment only at the start of a line or after white space
+  (`filename = ics#1.hdf5` is kept); indented `[section]` lines are recognised.
+- **Change:** an unknown `ParticleLoad`, `LPTorder` other than 1, 2 or 3 (unset still means 3), an odd
+  `GridRes` and an incomplete `LSS_aniso_l{x,y,z}` are errors; they were replaced or ignored.
+- **Change:** without `[execution] NumThreads` the number of threads is taken from `OMP_NUM_THREADS`,
+  else all hardware threads (with a warning when several MPI tasks share a node).
+- **Fix:** errors during IC generation exit with code 1 (MPI_Abort with MPI) instead of crashing;
+  running without a config file exits with code 1; only MPI rank 0 writes the log file.
+- **Fix:** long log messages via `Print` no longer overflow a buffer; the memory report uses
+  `MemAvailable` (used memory was the committed memory, and the available memory could underflow).
 
 ## v1.2b (4 December 2026)
 
