@@ -73,6 +73,8 @@ Each test:
 
 Because monofonIC outputs `phi(n) * g_n`, these comparisons also validate the growth factors implicitly. The scripts recompute `g1`, `g2`, `g3a`, `g3b`, `g3c` directly from the cosmology parameters in the config using the approximations documented in [arXiv:2205.11347](https://arxiv.org/abs/2205.11347), ensuring that both the spatial dependence and the amplitude evolution agree with the theory.
 
+`test_plane_wave_tides` puts a single plane wave into an external tidal field (`LSS_aniso_l{x,y,z}`). A single wave has no 2LPT term of its own, so `phi2` is the tidal term alone; the test checks its sign and size.
+
 The symbolic derivations for the plane-wave solutions are preserved in the Mathematica notebook `tests/validation/analytical_lpt_model1.nb`.
 
 > **Note:** Evaluating the growth factors requires either `scipy` or `mpmath` (the tests will use whichever is available).
