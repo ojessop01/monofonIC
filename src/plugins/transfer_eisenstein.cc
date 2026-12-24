@@ -329,6 +329,7 @@ public:
       throw std::runtime_error("unknown transfer function fit for WDM");
 
     m_WDMalpha = 1.0;
+    const double omegac = cosmo_params_["Omega_c"]; // the fits depend on the density of the dark matter alone
 
     switch (typemap_[type_])
     {
@@ -336,14 +337,14 @@ public:
     case wdm_bode:
       wdmnu_ = pcf_->get_value_safe<double>("cosmology", "WDMnu", 1.0);
       wdmgx_ = pcf_->get_value_safe<double>("cosmology", "WDMg_x", 1.5);
-      m_WDMalpha = 0.05 * pow(omegam_ / 0.4, 0.15) * pow(H0_ * 0.01 / 0.65, 1.3) * pow(wdmm_, -1.15) * pow(1.5 / wdmgx_, 0.29);
+      m_WDMalpha = 0.05 * pow(omegac / 0.4, 0.15) * pow(H0_ * 0.01 / 0.65, 1.3) * pow(wdmm_, -1.15) * pow(1.5 / wdmgx_, 0.29);
 
       break;
 
     //... parameterisation from Viel et al. (2005), Phys Rev D, 71
     case wdm_viel:
       wdmnu_ = pcf_->get_value_safe<double>("cosmology", "WDMnu", 1.12);
-      m_WDMalpha = 0.049 * pow(omegam_ / 0.25, 0.11) * pow(H0_ * 0.01 / 0.7, 1.22) * pow(wdmm_, -1.11);
+      m_WDMalpha = 0.049 * pow(omegac / 0.25, 0.11) * pow(H0_ * 0.01 / 0.7, 1.22) * pow(wdmm_, -1.11);
       break;
 
     //.... below is for historical reasons due to the buggy parameterisation
@@ -357,7 +358,7 @@ public:
     default:
       wdmnu_ = pcf_->get_value_safe<double>("cosmology", "WDMnu", 1.0);
       wdmgx_ = pcf_->get_value_safe<double>("cosmology", "WDMg_x", 1.5);
-      m_WDMalpha = 0.05 * pow(omegam_ / 0.4, 0.15) * pow(H0_ * 0.01 / 0.65, 1.3) * pow(wdmm_, -1.15) * pow(1.5 / wdmgx_, 0.29);
+      m_WDMalpha = 0.05 * pow(omegac / 0.4, 0.15) * pow(H0_ * 0.01 / 0.65, 1.3) * pow(wdmm_, -1.15) * pow(1.5 / wdmgx_, 0.29);
       break;
     }
     std::cerr << "WDM alpha = " << m_WDMalpha << std::endl;

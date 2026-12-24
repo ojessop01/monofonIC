@@ -14,6 +14,8 @@
   grid was already ≥ `GridRes` are unchanged. Legacy option: `[random] PanphasiaLegacyGridSize = yes`.
 - **g_NL** had the opposite sign to the convention of f_NL; both now expand the same Phi. All runs
   with `gnl != 0`: 4.7e-4 relative rms in phi(1) (64³, 200 Mpc/h, `gnl = 1e5`; linear in gnl).
+- **`transfer = eisenstein_wdm`**: the cut-off scale alpha was computed with Omega_m instead of the dark matter density
+  used by Bode et al. (2001) and Viel et al. (2005); it is now 3% (`BODE`) and 2% (`VIEL`) smaller. `BODE_WRONG` is unchanged.
 
 ### Other changes
 
