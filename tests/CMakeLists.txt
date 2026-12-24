@@ -187,6 +187,14 @@ add_plane_wave_test(
     test_plane_wave_model3.py
 )
 
+add_plane_wave_test(
+    test_plane_wave_tides
+    test_plane_wave_tides.conf
+    plane_wave_tides_diag.hdf5
+    plane_wave_tides_output.hdf5
+    test_plane_wave_tides.py
+)
+
 # plane waves at wave numbers whose pair products are not resolved by the grid: checks that
 # phi(3a) is the truncation of the analytical solution (single dealiased triple product).
 # The naive convolver aliases these modes by design.

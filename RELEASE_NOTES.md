@@ -14,6 +14,9 @@
   grid was already ≥ `GridRes` are unchanged. Legacy option: `[random] PanphasiaLegacyGridSize = yes`.
 - **g_NL** had the opposite sign to the convention of f_NL; both now expand the same Phi. All runs
   with `gnl != 0`: 4.7e-4 relative rms in phi(1) (64³, 200 Mpc/h, `gnl = 1e5`; linear in gnl).
+- **External tidal field (`LSS_aniso_lx/ly/lz`)**: its 2LPT term had the wrong sign since v1.0b, so structure grew
+  slower along the axis compressed by the tide. The displacement of a wave along x with `LSS_aniso_lx = 0.5` is now
+  1.064 times that without the tide at z = 9 (was 0.936); the change is linear in D+ and lambda. No legacy option.
 
 ### Other changes
 
@@ -25,6 +28,7 @@
 - **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
   since the growth-factor update of 25 October 2025.
 - **Addition:** test `test_mpi_consistency_panphasia`.
+- **Addition:** test `test_plane_wave_tides`.
 - **Fix:** the SWIFT, Gadget-HDF5 and AREPO output plugins no longer stop when `DoBaryons`,
   `DoFixing`, `DoInversion`, `DoBaryonVrel`, `LPTorder`, `ParticleLoad` or `ParameterSet` are not set;
   the header records `LPT Order = 3` if `LPTorder` is not set.
