@@ -9,6 +9,7 @@ class genericio_output_plugin : public output_plugin
 protected:
     real_t lunit_, vunit_, munit_;
     bool hacc_hydro_;
+    bool write_masses_; //!< particle masses are perturbed if there are baryons, so they have to be written
     float hacc_etamax_;
     float hh_value_, rho_value_, mu_value_, uu_value_;
     std::vector<int64_t> ids;
@@ -29,6 +30,7 @@ public:
         lunit_ = cf_.get_value<double>("setup", "BoxLength");
         vunit_ = lunit_/astart;
         hacc_hydro_ = cf_.get_value_safe<bool>("output", "GenericIO_HACCHydro", false);
+        write_masses_ = hacc_hydro_ || cf_.get_value_safe<bool>("setup", "DoBaryons", false);
         // initial smoothing length is mean particle seperation
         hh_value_ = lunit_ / cf_.get_value<float>("setup", "GridRes");
 
@@ -107,7 +109,7 @@ public:
 
         std::copy(_ids, _ids+npart, std::back_inserter(ids));
 
-        if(hacc_hydro_) {
+        if(write_masses_) {
             size_t prev_size = mass.size();
             size_t new_size = prev_size + npart;
 
@@ -117,6 +119,10 @@ public:
                 mass.resize(new_size);
                 std::fill(mass.begin() + prev_size, mass.end(), particle_mass);
             }
+        }
+
+        if(hacc_hydro_) {
+            size_t new_size = xx.size();
 
             hh.resize(new_size, hh_value_);
             uu.resize(new_size, s == cosmo_species::baryon ? uu_value_ : 0.0f);
@@ -141,8 +147,9 @@ public:
         writer.addVariable("id", ids);
         writer.addVariable("phi", phi);
         writer.addVariable("mask", mask);
-        if(hacc_hydro_) {
+        if(write_masses_)
             writer.addVariable("mass", mass);
+        if(hacc_hydro_) {
             writer.addVariable("hh", hh);
             writer.addVariable("uu", uu);
             writer.addVariable("rho", rho);

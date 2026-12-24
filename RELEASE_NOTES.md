@@ -48,6 +48,8 @@
   output logs one line per particle type.
 - **Fix:** `test_transfer_functions` fails when a transfer plugin throws (it passed with NaN);
   `test_mpi_consistency_panphasia` is registered only with `ENABLE_PANPHASIA`.
+- **Fix:** GenericIO output with `DoBaryons = yes` writes the particle masses also without `GenericIO_HACCHydro = yes`.
+  The different baryon and CDM masses, including their perturbations, were dropped without a message.
 
 ## v1.2b (4 December 2026)
 
