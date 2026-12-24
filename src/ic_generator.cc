@@ -103,8 +103,6 @@ int run_white_noise_only( config_file& the_config )
 {
     const size_t ngrid = the_config.get_value<size_t>("setup", "GridRes");
     const real_t boxlen = the_config.get_value<double>("setup", "BoxLength");
-    const bool bDoFixing    = the_config.get_value_safe<bool>("setup", "DoFixing", false);
-    const bool bDoInversion = the_config.get_value_safe<bool>("setup", "DoInversion", false);
     const std::string fname_wn = the_config.get_value_safe<std::string>("output", "WhiteNoiseFile", "white_noise.hdf5");
 
     music::ilog << music::HRULE << std::endl;
@@ -112,8 +110,7 @@ int run_white_noise_only( config_file& the_config )
     music::ilog << "Only the white noise field is generated; no LPT fields or ICs are computed." << std::endl;
     music::ilog << std::setw(32) << std::left << "Grid resolution" << " : " << colors::CONFIG_VALUE << ngrid << "^3" << colors::RESET << std::endl;
     music::ilog << std::setw(32) << std::left << "Box length" << " : " << colors::CONFIG_VALUE << boxlen << colors::RESET << std::endl;
-    music::ilog << std::setw(32) << std::left << "Fixing of mode amplitudes" << " : " << colors::CONFIG_VALUE << (bDoFixing?"enabled":"disabled") << colors::RESET << std::endl;
-    music::ilog << std::setw(32) << std::left << "Inversion of phases" << " : " << colors::CONFIG_VALUE << (bDoInversion?"enabled":"disabled") << colors::RESET << std::endl;
+    music::ilog << "The field is written without fixing or inversion; DoFixing and DoInversion apply when it is read." << std::endl;
     music::ilog << std::setw(32) << std::left << "Output file" << " : " << colors::CONFIG_VALUE << fname_wn << colors::RESET << std::endl;
 
     Grid_FFT<real_t> wnoise({ngrid, ngrid, ngrid}, {boxlen, boxlen, boxlen});
@@ -124,15 +121,6 @@ int run_white_noise_only( config_file& the_config )
     the_random_number_generator->Fill_Grid(wnoise);
     music::ilog << std::setw(70) << std::setfill(' ') << std::right << "took : " << std::setw(8) << get_wtime() - wtime << "s" << std::endl;
 
-    if( bDoFixing || bDoInversion ){
-        wnoise.FourierTransformForward();
-        wnoise.apply_function_k( [&](auto wn){
-            if (bDoFixing){
-                wn = (std::fabs(wn) != 0.0) ? wn / std::fabs(wn) : wn;
-            }
-            return ((bDoInversion)? real_t{-1.0} : real_t{1.0}) * wn;
-        });
-    }
     wnoise.FourierTransformBackward();
 
     //... report the mean and variance of the real-space field
@@ -329,7 +317,12 @@ int run( config_file& the_config )
                 music::ilog << "k_0      = " << colors::CONFIG_VALUE << std::setw(16) << k0 << colors::RESET << " h/Mpc" << std::endl;
             }
         }
+    }
+    if (fnl != 0.0 || gnl != 0.0) {
         music::ilog << " norm     = " << colors::CONFIG_VALUE << std::setw(16) << norm << colors::RESET << std::endl;
+    } else if (norm != 1.0) {
+        // norm rescales non-Gaussian runs (e.g. to the sigma_8 of their Gaussian counterpart); Gaussian runs use A_s or sigma_8
+        music::wlog << "cosmology/norm = " << norm << " has no effect without fnl or gnl; it is ignored." << std::endl;
     }
 
     // the_cosmo_calc->compute_sigma_bc();
@@ -408,6 +401,10 @@ int run( config_file& the_config )
         Grid_FFT<real_t,false> cwnoise({8,8,8}, {boxlen,boxlen,boxlen});
         cwnoise.Read_from_HDF5( the_config.get_value<std::string>("random", "ConstraintFieldFile"), 
                 the_config.get_value<std::string>("random", "ConstraintFieldName") );
+        //... normalise to unit variance
+        const real_t cstd = cwnoise.std();
+        music::ilog << "Constraint field has <W>=" << cwnoise.mean() << ", <W^2>-<W>^2=" << cstd << std::endl;
+        cwnoise /= cstd;
         cwnoise.FourierTransformForward();
 
         size_t ngrid_c = cwnoise.size(0), ngrid_c_2 = ngrid_c/2;
@@ -585,10 +582,9 @@ int run( config_file& the_config )
         if (fnl != 0)
             music::ilog << colors::SYM_CHECK << " " << colors::TASK_NAME << "Computing f_NL term" << colors::RESET << std::endl;
 
-        // the -3/5 factor is to match the usual fnl  in terms of phi
-        // 3/5 fnl_zeta = fnl_phi
-        // the -9/25 factor is to match the usual gnl  in terms of phi
-        // 9/25 gnl_zeta = gnl_phi
+        // f_NL and g_NL are defined for Phi = -3/5 zeta, Phi > 0 in overdensities (Komatsu & Spergel 2001):
+        // Phi = phi + f_NL (phi^2 - <phi^2>) + g_NL (phi^3 - 3 <phi^2> phi), which gives
+        // zeta = zeta_G - 3/5 f_NL (zeta_G^2 - <zeta_G^2>) + 9/25 g_NL (zeta_G^3 - 3 <zeta_G^2> zeta_G)
         if (gnl != 0)
         {
             music::ilog << colors::SYM_CHECK << " " << colors::TASK_NAME << "Computing g_NL term" << colors::RESET << std::endl;
@@ -614,7 +610,7 @@ int run( config_file& the_config )
 
             phi.assign_function_of_grids_r([&](auto delta1, auto delta_power, auto delta_cube ){
                      return norm*(delta1 - fnl*(delta_power - var_phi)*3.0/5.0
-                                         - gnl*(delta_cube - 3*var_zeta*delta1)*9.0/25.0) ;}, phi, delta_power, delta_cube);
+                                         + gnl*(delta_cube - 3*var_zeta*delta1)*9.0/25.0) ;}, phi, delta_power, delta_cube);
         }
         else
         {

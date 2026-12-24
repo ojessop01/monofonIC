@@ -547,12 +547,6 @@ hid_t hdf5_get_data_type(void)
 template <typename data_t, bool bdistributed>
 void Grid_FFT<data_t, bdistributed>::Read_from_HDF5(const std::string Filename, const std::string ObjName)
 {
-    if (bdistributed)
-    {
-        music::elog << "Attempt to read from HDF5 into MPI-distributed array. This is not supported yet!" << std::endl;
-        abort();
-    }
-
     hid_t HDF_Type = hdf5_get_data_type<data_t>();
 
     hid_t HDF_FileID = H5Fopen(Filename.c_str(), H5F_ACC_RDONLY, H5P_DEFAULT);
@@ -583,15 +577,36 @@ void Grid_FFT<data_t, bdistributed>::Read_from_HDF5(const std::string Filename, 
     //... get space associated with dataset and its extensions
     hid_t HDF_DataspaceID = H5Dget_space(HDF_DatasetID);
 
-    int ndims = H5Sget_simple_extent_ndims(HDF_DataspaceID);
-
     hsize_t dimsize[3];
 
     H5Sget_simple_extent_dims(HDF_DataspaceID, dimsize, NULL);
 
-    hsize_t HDF_StorageSize = 1;
-    for (int i = 0; i < ndims; ++i)
-        HDF_StorageSize *= dimsize[i];
+    assert(dimsize[0] == dimsize[1] && dimsize[0] == dimsize[2]);
+    music::ilog << "Read external constraint data of dimensions " << dimsize[0] << "**3." << std::endl;
+
+    const std::array<size_t, 3> input_dims{
+        static_cast<size_t>(dimsize[0]),
+        static_cast<size_t>(dimsize[1]),
+        static_cast<size_t>(dimsize[2])};
+
+    //... a grid that is not distributed takes the size of the dataset, a distributed grid must have it
+    if (!bdistributed)
+    {
+        this->reset();
+        this->n_ = input_dims;
+    }
+    else if (input_dims != this->n_)
+    {
+        music::elog << "Dataset \'" << ObjName << "\' has " << dimsize[0] << "x" << dimsize[1] << "x" << dimsize[2]
+                    << " cells, the grid has " << n_[0] << "x" << n_[1] << "x" << n_[2] << "." << std::endl;
+        abort();
+    }
+    this->space_ = rspace_id;
+    if (!this->is_allocated())
+        this->allocate();
+
+    //... read the local slab plane by plane, HDF5 converts from the precision stored in the file
+    hsize_t HDF_StorageSize = dimsize[1] * dimsize[2];
 
     //... adjust the array size to hold the data
     std::vector<data_t> Data;
@@ -607,66 +622,29 @@ void Grid_FFT<data_t, bdistributed>::Read_from_HDF5(const std::string Filename, 
         abort();
     }
 
-    //... read the dataset
-    H5Dread(HDF_DatasetID, HDF_Type, H5S_ALL, H5S_ALL, H5P_DEFAULT, &Data[0]);
+    hsize_t offset[3] = {0, 0, 0}, count[3] = {1, dimsize[1], dimsize[2]};
+    hid_t HDF_MemspaceID = H5Screate_simple(3, count, NULL);
 
-    if (Data.size() != HDF_StorageSize)
+    for (size_t i = 0; i < size_t(local_0_size_); ++i)
     {
-        music::elog << "Something went wrong while reading!" << std::endl;
-        H5Sclose(HDF_DataspaceID);
-        H5Dclose(HDF_DatasetID);
-        H5Fclose(HDF_FileID);
-        abort();
+        offset[0] = local_0_start_ + i;
+        H5Sselect_hyperslab(HDF_DataspaceID, H5S_SELECT_SET, offset, NULL, count, NULL);
+        if (H5Dread(HDF_DatasetID, HDF_Type, HDF_MemspaceID, HDF_DataspaceID, H5P_DEFAULT, &Data[0]) < 0)
+        {
+            music::elog << "Something went wrong while reading!" << std::endl;
+            abort();
+        }
+
+        #pragma omp parallel for
+        for (size_t j = 0; j < n_[1]; ++j)
+            for (size_t k = 0; k < n_[2]; ++k)
+                this->relem(i, j, k) = Data[j * n_[2] + k];
     }
 
+    H5Sclose(HDF_MemspaceID);
     H5Sclose(HDF_DataspaceID);
     H5Dclose(HDF_DatasetID);
     H5Fclose(HDF_FileID);
-
-    assert(dimsize[0] == dimsize[1] && dimsize[0] == dimsize[2]);
-    music::ilog << "Read external constraint data of dimensions " << dimsize[0] << "**3." << std::endl;
-
-    const std::array<size_t, 3> input_dims{
-        static_cast<size_t>(dimsize[0]),
-        static_cast<size_t>(dimsize[1]),
-        static_cast<size_t>(dimsize[2])};
-
-    this->reset();
-    this->n_ = input_dims;
-    this->space_ = rspace_id;
-    this->allocate();
-
-    //... copy data to internal array ...
-    real_t sum1{0.0}, sum2{0.0};
-    #pragma omp parallel for reduction(+ : sum1, sum2)
-    for (size_t i = 0; i < size(0); ++i)
-    {
-        for (size_t j = 0; j < size(1); ++j)
-        {
-            for (size_t k = 0; k < size(2); ++k)
-            {
-                this->relem(i, j, k) = Data[(i * size(1) + j) * size(2) + k];
-                sum2 += std::real(this->relem(i, j, k) * this->relem(i, j, k));
-                sum1 += std::real(this->relem(i, j, k));
-            }
-        }
-    }
-    sum1 /= Data.size();
-    sum2 /= Data.size();
-    auto stdw = std::sqrt(sum2 - sum1 * sum1);
-    music::ilog << "Constraint field has <W>=" << sum1 << ", <W^2>-<W>^2=" << stdw << std::endl;
-
-    #pragma omp parallel for reduction(+ : sum1, sum2)
-    for (size_t i = 0; i < size(0); ++i)
-    {
-        for (size_t j = 0; j < size(1); ++j)
-        {
-            for (size_t k = 0; k < size(2); ++k)
-            {
-                this->relem(i, j, k) /= stdw;
-            }
-        }
-    }
 }
 
 template <typename data_t, bool bdistributed>
