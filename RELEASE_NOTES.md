@@ -17,6 +17,8 @@
 - **`transfer = CAMB_file` with `DoBaryonVrel = yes`**: v_bc had the wrong sign and the back-scaled
   δ_bc moved the wrong way: δ_bc 12% too large (`ztarget = 100`, `zstart = 150`; about 50% from
   `ztarget = 0` at z = 100). Now 0.15% from CAMB at `zstart`. CLASS ICs: v_bc changes ≤ 4e-6. No legacy option.
+- **`transfer = CAMB_file` with `DoBaryonVrel = yes`**: the CAMB velocities are now divided by the growth rate f at
+  `ztarget`. v_bc grows by 1/f: a factor 1.9 for `ztarget = 0`, 2% for `ztarget = 100`. No legacy option.
 
 ### Other changes
 
