@@ -41,6 +41,14 @@ private:
 
     std::vector<double> k, dc, tc, db, tb, dn, tn, dm, tm;
 
+    // CAMB's velocities are v/(aH), we need v/(f aH) at ztarget as in the CLASS plugin; f = Omega_m(a)^0.55
+    const double a  = 1.0 / (1.0 + pcf_->get_value_safe<double>("cosmology", "ztarget", 0.0));
+    const double w0 = cosmo_params_.get("w_0"), wa = cosmo_params_.get("w_a");
+    const double rho_m = cosmo_params_.get("Omega_m") / (a*a*a);
+    const double rho = rho_m + cosmo_params_.get("Omega_r") / (a*a*a*a)
+        + cosmo_params_.get("Omega_DE") * std::pow(a, -3 * (1 + w0 + wa)) * std::exp(-3 * wa * (1 - a));
+    const double f = std::pow(rho_m / rho, 0.55);
+
     if( CONFIG::MPI_task_rank == 0 )
     {
       music::ilog << "Reading tabulated transfer function data from file:" << std::endl
@@ -98,8 +106,8 @@ private:
         db.push_back(Tdb);
         dn.push_back(Tdn);
         dm.push_back(Tdm);
-        tc.push_back(Tvc);
-        tb.push_back(Tvb);
+        tc.push_back(Tvc / f);
+        tb.push_back(Tvb / f);
         tn.push_back(Tdm);
         tm.push_back(Tdm);
         ++nlines;  
