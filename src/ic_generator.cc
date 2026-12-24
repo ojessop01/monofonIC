@@ -885,7 +885,7 @@ int run( config_file& the_config )
                 rho.assign_function_of_grids_kdep( [&]( auto k, auto wn ){
                     return wn * the_cosmo_calc->get_amplitude_delta_bc(k.norm(),bDoLinearBCcorr);
                 }, wnoise );
-                if( bLastSpecies && !bDoLinearBCcorr ){
+                if( bLastSpecies && !bDoLinearBCcorr && the_output_plugin->write_species_as( this_species ) == output_type::particles ){
                     wnoise.reset();
                 }
                 rho.zero_DC_mode();
@@ -1229,12 +1229,12 @@ int run( config_file& the_config )
                     A3[0]->reset();
                     A3[1]->reset();
                     A3[2]->reset();
-                    wnoise.reset();
                 }
 
                 if( the_output_plugin->write_species_as( this_species ) == output_type::particles )
                 {
                     if( bLastSpecies ){
+                        wnoise.reset();
                         phi.reset();
                         tmp.reset();
                     }
@@ -1253,6 +1253,15 @@ int run( config_file& the_config )
                         phi.reset();
                     }
                     tmp.Write_PowerSpectrum("input_powerspec_sampled_SPT.txt");
+                    if( bDoBaryons ){
+                        // add the baryon-CDM relative mode, as for the masses
+                        tmp.assign_function_of_grids_kdep( [&]( auto kvec, auto delta, auto wn ){
+                            return delta + C_species * the_cosmo_calc->get_amplitude_delta_bc(kvec.norm(), bDoLinearBCcorr) * wn;
+                        }, tmp, wnoise);
+                        if( bLastSpecies ){
+                            wnoise.reset();
+                        }
+                    }
                     tmp.FourierTransformBackward();
                     the_output_plugin->write_grid_data( tmp, this_species, fluid_component::density );
                     if( bLastSpecies ){

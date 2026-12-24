@@ -14,6 +14,9 @@
   grid was already ≥ `GridRes` are unchanged. Legacy option: `[random] PanphasiaLegacyGridSize = yes`.
 - **g_NL** had the opposite sign to the convention of f_NL; both now expand the same Phi. All runs
   with `gnl != 0`: 4.7e-4 relative rms in phi(1) (64³, 200 Mpc/h, `gnl = 1e5`; linear in gnl).
+- **grafic2 with `grafic_use_SPT = yes` and `DoBaryons = yes`**: `ic_deltab` was the total matter density, it is now
+  that of the baryons: 0.75 times the old one at z = 99 for k < 0.4 h/Mpc (`transfer = CLASS`). The densities of generic
+  output (`generic_out_eulerian = no`) change in the same way for baryons and CDM. No legacy option.
 
 ### Other changes
 
