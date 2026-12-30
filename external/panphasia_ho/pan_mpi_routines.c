@@ -96,7 +96,7 @@ int PANPHASIA_compute_kspace_field_cropped_(size_t relative_level, ptrdiff_t N0_
     return (100010);
   int nchunk = ncopy / nsubdivide;
 
-  int verbose = 1;
+  int verbose = 0;
   int flag_output_mode = 2;
   int error;
   ptrdiff_t size_to_alloc_fourier = 0;
@@ -382,53 +382,49 @@ int PANPHASIA_compute_kspace_field_cropped_(size_t relative_level, ptrdiff_t N0_
   };
 
   // Precompute kept mode indices on the target grid (skipping modes discarded by
-  // FourierInterpolateCopyTo as well as the target Nyquist planes)
-  size_t *kept_y_local = NULL, *kept_y_f = NULL;
-  size_t *kept_x_local = NULL, *kept_x_f = NULL;
-  size_t n_kept_y = 0, n_kept_x = 0;
+  // FourierInterpolateCopyTo as well as the target Nyquist planes): local index and
+  // N_F index for the slab-distributed dimension (y for USE_SMALL_FFT, which writes the
+  // transposed layout, x for the fallback) and for the full dimension (x resp. y)
+  size_t alloc_slab = (size_t)(local_0_target > 0 ? local_0_target : 1);
+  size_t alloc_full = ntarget_dim > 0 ? ntarget_dim : 1;
+  size_t *kept_slab_local = malloc(sizeof(size_t) * alloc_slab);
+  size_t *kept_slab_f = malloc(sizeof(size_t) * alloc_slab);
+  size_t *kept_full_local = malloc(sizeof(size_t) * alloc_full);
+  size_t *kept_full_f = malloc(sizeof(size_t) * alloc_full);
+  size_t n_kept_slab = 0, n_kept_full = 0;
+  if (!kept_slab_local || !kept_slab_f || !kept_full_local || !kept_full_f)
+    return (100047);
 
-  if (USE_SMALL_FFT)
+  for (ptrdiff_t i = 0; i < local_0_target; i++)
   {
-    size_t alloc_y = (size_t)(local_0_target > 0 ? local_0_target : 1);
-    size_t alloc_x = ntarget_dim > 0 ? ntarget_dim : 1;
-    kept_y_local = malloc(sizeof(size_t) * alloc_y);
-    kept_y_f = malloc(sizeof(size_t) * alloc_y);
-    kept_x_local = malloc(sizeof(size_t) * alloc_x);
-    kept_x_f = malloc(sizeof(size_t) * alloc_x);
-    if (!kept_y_local || !kept_y_f || !kept_x_local || !kept_x_f)
-      return (100047);
-
-    for (ptrdiff_t i = 0; i < local_0_target; i++)
+    size_t i_t = (size_t)(i + local_0_start_target);
+    if (i_t < half_keep)
     {
-      size_t iy_t = (size_t)(i + local_0_start_target);
-      if (iy_t < half_keep)
-      {
-        kept_y_local[n_kept_y] = (size_t)i;
-        kept_y_f[n_kept_y] = iy_t;
-        n_kept_y++;
-      }
-      else if (iy_t > ntarget_dim - half_keep)
-      {
-        kept_y_local[n_kept_y] = (size_t)i;
-        kept_y_f[n_kept_y] = iy_t + nfft_dim - ntarget_dim;
-        n_kept_y++;
-      }
+      kept_slab_local[n_kept_slab] = (size_t)i;
+      kept_slab_f[n_kept_slab] = i_t;
+      n_kept_slab++;
     }
-
-    for (size_t j = 0; j < ntarget_dim; j++)
+    else if (i_t > ntarget_dim - half_keep)
     {
-      if (j < half_keep)
-      {
-        kept_x_local[n_kept_x] = j;
-        kept_x_f[n_kept_x] = j;
-        n_kept_x++;
-      }
-      else if (j > ntarget_dim - half_keep)
-      {
-        kept_x_local[n_kept_x] = j;
-        kept_x_f[n_kept_x] = j + nfft_dim - ntarget_dim;
-        n_kept_x++;
-      }
+      kept_slab_local[n_kept_slab] = (size_t)i;
+      kept_slab_f[n_kept_slab] = i_t + nfft_dim - ntarget_dim;
+      n_kept_slab++;
+    }
+  }
+
+  for (size_t j = 0; j < ntarget_dim; j++)
+  {
+    if (j < half_keep)
+    {
+      kept_full_local[n_kept_full] = j;
+      kept_full_f[n_kept_full] = j;
+      n_kept_full++;
+    }
+    else if (j > ntarget_dim - half_keep)
+    {
+      kept_full_local[n_kept_full] = j;
+      kept_full_f[n_kept_full] = j + nfft_dim - ntarget_dim;
+      n_kept_full++;
     }
   }
 
@@ -469,11 +465,11 @@ int PANPHASIA_compute_kspace_field_cropped_(size_t relative_level, ptrdiff_t N0_
     MPI_Allgather(&my_count, 1, MPI_LONG_LONG, pan_counts, 1, MPI_LONG_LONG, MPI_COMM_WORLD);
 
     int need_conj_z = (half_keep > npan_dim / 2 + 1);
-    if (n_kept_x > 0 && half_keep > 0)
+    if (n_kept_full > 0 && half_keep > 0)
     {
-      for (size_t yi = 0; yi < n_kept_y; yi++)
+      for (size_t yi = 0; yi < n_kept_slab; yi++)
       {
-        size_t iy_p = kept_y_f[yi] % npan_dim;
+        size_t iy_p = kept_slab_f[yi] % npan_dim;
         need_remote[iy_p] = 1;
         if (need_conj_z)
         {
@@ -681,26 +677,31 @@ int PANPHASIA_compute_kspace_field_cropped_(size_t relative_level, ptrdiff_t N0_
         MPI_Waitall(nreq, xfer_reqs, MPI_STATUSES_IGNORE);
     }
 
-    if (USE_SMALL_FFT)
-    {
-      // Convolve and combine only kept modes directly into transposed target layout
+    // Convolve and combine only kept modes (USE_SMALL_FFT writes directly in transposed target layout)
 #ifdef USE_OPENMP
 #pragma omp parallel for collapse(3)
 #endif
-      for (size_t yi = 0; yi < n_kept_y; yi++)
-        for (size_t xi = 0; xi < n_kept_x; xi++)
-          for (size_t iz = 0; iz < half_keep; iz++)
-          {
-            size_t i_loc = kept_y_local[yi];
-            size_t iy_f = kept_y_f[yi];
-            size_t j_loc = kept_x_local[xi];
-            size_t ix_f = kept_x_f[xi];
-            size_t index1 = (i_loc * ntarget_dim + j_loc) * target_z_stride + iz;
+    for (size_t si = 0; si < n_kept_slab; si++)
+      for (size_t fi = 0; fi < n_kept_full; fi++)
+        for (size_t iz = 0; iz < half_keep; iz++)
+        {
+          size_t ix_f = USE_SMALL_FFT ? kept_full_f[fi] : kept_slab_f[si];
+          size_t iy_f = USE_SMALL_FFT ? kept_slab_f[si] : kept_full_f[fi];
+          size_t index1 = (kept_slab_local[si] * ntarget_dim + kept_full_local[fi]) * target_z_stride + iz;
 
+          const FFTW_COMPLEX *src_cmplx;
+          size_t base_index2;
+          int use_conj = 0;
+          if (!USE_SMALL_FFT)
+          {
+            src_cmplx = ptr_cmplx_fourier_grid;
+            base_index2 = (size_t)nchunk * index1;
+          }
+          else
+          {
             size_t ix_p = ix_f % npan_dim;
             size_t iy_p = iy_f % npan_dim;
             size_t iz_p = iz % npan_dim;
-            int use_conj = 0;
             if (iz_p > npan_dim / 2)
             {
               ix_p = (ix_p == 0) ? 0 : npan_dim - ix_p;
@@ -709,8 +710,6 @@ int PANPHASIA_compute_kspace_field_cropped_(size_t relative_level, ptrdiff_t N0_
               use_conj = 1;
             }
 
-            const FFTW_COMPLEX *src_cmplx;
-            size_t base_index2;
             if (SHARED_FOUR_PAN_SPACE)
             {
               src_cmplx = ptr_cmplx_fourier_grid;
@@ -721,54 +720,22 @@ int PANPHASIA_compute_kspace_field_cropped_(size_t relative_level, ptrdiff_t N0_
               src_cmplx = plane_ptr[iy_p];
               base_index2 = (size_t)nchunk * (ix_p * (npan_dim / 2 + 1) + iz_p);
             }
-
-            FFTW_COMPLEX sum = return_field[index1];
-            for (int m = 0; m < nchunk; m++)
-            {
-              double complex coeff = src_cmplx[base_index2 + (size_t)m];
-              if (use_conj)
-                coeff = conj(coeff);
-
-              complex weight = sph_bessel_coeff[n4dimen * irank_p[0][m + moffset] + ix_f] *
-                               sph_bessel_coeff[n4dimen * irank_p[1][m + moffset] + iy_f] *
-                               sph_bessel_coeff[n4dimen * irank_p[2][m + moffset] + iz];
-              sum += weight * coeff;
-            }
-            return_field[index1] = sum;
           }
-    }
-    else
-    {
-      // Fallback path: convolve and combine only kept modes on untransposed N_F grid
-      size_t index1, index2;
-      complex weight;
 
-#ifdef USE_OPENMP
-#pragma omp parallel for collapse(3) private(index1, index2, weight)
-#endif
-      for (int ix = 0; ix < local_0_target; ix++)
-        for (size_t iy = 0; iy < nfft_dim; iy++)
-          for (size_t iz = 0; iz < half_keep; iz++)
+          FFTW_COMPLEX sum = return_field[index1];
+          for (int m = 0; m < nchunk; m++)
           {
-            size_t ix_f = (size_t)(ix + local_0_start_target);
-            if (!(ix_f < half_keep || ix_f > nfft_dim - half_keep) ||
-                !(iy < half_keep || iy > nfft_dim - half_keep))
-              continue;
+            double complex coeff = src_cmplx[base_index2 + (size_t)m];
+            if (use_conj)
+              coeff = conj(coeff);
 
-            index1 = (size_t)ix * nfft_dim * (nfft_dim / 2 + 1) + iy * (nfft_dim / 2 + 1) + iz;
-            FFTW_COMPLEX sum = return_field[index1];
-            for (int m = 0; m < nchunk; m++)
-            {
-              index2 = (size_t)nchunk * index1 + (size_t)m;
-              double complex coeff = ptr_cmplx_fourier_grid[index2];
-              weight = sph_bessel_coeff[n4dimen * irank_p[0][m + moffset] + ix_f] *
-                       sph_bessel_coeff[n4dimen * irank_p[1][m + moffset] + iy] *
-                       sph_bessel_coeff[n4dimen * irank_p[2][m + moffset] + iz];
-              sum += weight * coeff;
-            }
-            return_field[index1] = sum;
+            complex weight = sph_bessel_coeff[n4dimen * irank_p[0][m + moffset] + ix_f] *
+                             sph_bessel_coeff[n4dimen * irank_p[1][m + moffset] + iy_f] *
+                             sph_bessel_coeff[n4dimen * irank_p[2][m + moffset] + iz];
+            sum += weight * coeff;
           }
-    }
+          return_field[index1] = sum;
+        }
 
   }; // End loop over iter
 
@@ -790,145 +757,56 @@ int PANPHASIA_compute_kspace_field_cropped_(size_t relative_level, ptrdiff_t N0_
     MPI_Type_free(&row_mpi_type);
   }
 
-  // Add phase shift and normalise kept modes (skipped modes are already zero)
+  // Add phase shift and normalise kept modes (skipped modes are already zero), and
+  // rescale selected Fourier modes to unit amplitude when KK limit is set
   {
     const double pi = 4.0 * atan(1.0);
 
-    if (USE_SMALL_FFT)
-    {
 #ifdef USE_OPENMP
 #pragma omp parallel for collapse(3)
 #endif
-      for (size_t yi = 0; yi < n_kept_y; yi++)
-        for (size_t xi = 0; xi < n_kept_x; xi++)
-          for (size_t iz = 0; iz < half_keep; iz++)
+    for (size_t si = 0; si < n_kept_slab; si++)
+      for (size_t fi = 0; fi < n_kept_full; fi++)
+        for (size_t iz = 0; iz < half_keep; iz++)
+        {
+          size_t ix_f = USE_SMALL_FFT ? kept_full_f[fi] : kept_slab_f[si];
+          size_t iy_f = USE_SMALL_FFT ? kept_slab_f[si] : kept_full_f[fi];
+          size_t index1 = (kept_slab_local[si] * ntarget_dim + kept_full_local[fi]) * target_z_stride + iz;
+
+          int kx = (ix_f > nfft_dim / 2) ? (int)ix_f - (int)nfft_dim : (int)ix_f;
+          int ky = (iy_f > nfft_dim / 2) ? (int)iy_f - (int)nfft_dim : (int)iy_f;
+          int kz = (int)iz;
+          int nyquist = (ix_f == nfft_dim / 2) || (iy_f == nfft_dim / 2) || (iz == nfft_dim / 2);
+
+          double complex phase_shift_and_scale;
+          if (nyquist)
           {
-            size_t i_loc = kept_y_local[yi];
-            size_t iy_f = kept_y_f[yi];
-            size_t j_loc = kept_x_local[xi];
-            size_t ix_f = kept_x_f[xi];
-            size_t index1 = (i_loc * ntarget_dim + j_loc) * target_z_stride + iz;
-
-            int kx = (ix_f > nfft_dim / 2) ? (int)ix_f - (int)nfft_dim : (int)ix_f;
-            int ky = (iy_f > nfft_dim / 2) ? (int)iy_f - (int)nfft_dim : (int)iy_f;
-            int kz = (int)iz;
-
-            double complex phase_shift_and_scale;
-            if ((ix_f == nfft_dim / 2) || (iy_f == nfft_dim / 2) || (iz == nfft_dim / 2))
-            {
-              phase_shift_and_scale = 0.0;
-            }
-            else
-            {
-              FFTW_REAL mode_weighting = compute_mode_weighting(sph_bessel_coeff, n4dimen, ncopy,
-                                                                ix_f, iy_f, iz);
-              phase_shift_and_scale = sqrt((double)(fdim * fdim * fdim)) *
-                                      cexp((double)fdim * (-I) * pi * (double)(kx + ky + kz) / sqrt(mode_weighting) /
-                                           (double)nfft_dim) /
-                                      pow((double)nfft_dim, 1.5);
-            }
-            return_field[index1] *= phase_shift_and_scale;
+            phase_shift_and_scale = 0.0;
           }
-    }
-    else
-    {
-#ifdef USE_OPENMP
-#pragma omp parallel for collapse(3)
-#endif
-      for (int ix = 0; ix < local_0_target; ix++)
-        for (size_t iy = 0; iy < nfft_dim; iy++)
-          for (size_t iz = 0; iz < half_keep; iz++)
+          else
           {
-            size_t ix_f = (size_t)(ix + local_0_start_target);
-            if (!(ix_f < half_keep || ix_f > nfft_dim - half_keep) ||
-                !(iy < half_keep || iy > nfft_dim - half_keep))
-              continue;
-
-            size_t index1 = (size_t)ix * nfft_dim * (nfft_dim / 2 + 1) + iy * (nfft_dim / 2 + 1) + iz;
-            int kx = (ix_f > nfft_dim / 2) ? (int)ix_f - (int)nfft_dim : (int)ix_f;
-            int ky = (iy > nfft_dim / 2) ? (int)iy - (int)nfft_dim : (int)iy;
-            int kz = (int)iz;
-
-            double complex phase_shift_and_scale;
-            if ((ix_f == nfft_dim / 2) || (iy == nfft_dim / 2) || (iz == nfft_dim / 2))
-            {
-              phase_shift_and_scale = 0.0;
-            }
-            else
-            {
-              FFTW_REAL mode_weighting = compute_mode_weighting(sph_bessel_coeff, n4dimen, ncopy,
-                                                                ix_f, iy, iz);
-              phase_shift_and_scale = sqrt((double)(fdim * fdim * fdim)) *
-                                      cexp((double)fdim * (-I) * pi * (double)(kx + ky + kz) / sqrt(mode_weighting) /
-                                           (double)nfft_dim) /
-                                      pow((double)nfft_dim, 1.5);
-            }
-            return_field[index1] *= phase_shift_and_scale;
+            FFTW_REAL mode_weighting = compute_mode_weighting(sph_bessel_coeff, n4dimen, ncopy,
+                                                              ix_f, iy_f, iz);
+            phase_shift_and_scale = sqrt((double)(fdim * fdim * fdim)) *
+                                    cexp((double)fdim * (-I) * pi * (double)(kx + ky + kz) / sqrt(mode_weighting) /
+                                         (double)nfft_dim) /
+                                    pow((double)nfft_dim, 1.5);
           }
-    }
+          return_field[index1] *= phase_shift_and_scale;
+
+          size_t ksquared = (size_t)(kx * kx + ky * ky + kz * kz);
+          if (!nyquist && (descriptor_kk_limit > 0) && (ksquared <= descriptor_kk_limit) && (ksquared != 0))
+          {
+            complex weight = cabs(return_field[index1]);
+            return_field[index1] /= weight;
+          }
+        }
   }
 
-  // Rescale selected Fourier modes to unit amplitude when KK limit is set
-  if (descriptor_kk_limit > 0)
-  {
-    if (USE_SMALL_FFT)
-    {
-#ifdef USE_OPENMP
-#pragma omp parallel for collapse(3)
-#endif
-      for (size_t yi = 0; yi < n_kept_y; yi++)
-        for (size_t xi = 0; xi < n_kept_x; xi++)
-          for (size_t iz = 0; iz < half_keep; iz++)
-          {
-            size_t iy_f = kept_y_f[yi];
-            size_t ix_f = kept_x_f[xi];
-            if ((ix_f == nfft_dim / 2) || (iy_f == nfft_dim / 2) || (iz == nfft_dim / 2))
-              continue;
-            int kx = (ix_f > nfft_dim / 2) ? (int)ix_f - (int)nfft_dim : (int)ix_f;
-            int ky = (iy_f > nfft_dim / 2) ? (int)iy_f - (int)nfft_dim : (int)iy_f;
-            int kz = (int)iz;
-            size_t ksquared = (size_t)(kx * kx + ky * ky + kz * kz);
-            if ((ksquared <= descriptor_kk_limit) && (ksquared != 0))
-            {
-              size_t index1 = (kept_y_local[yi] * ntarget_dim + kept_x_local[xi]) * target_z_stride + iz;
-              complex weight = cabs(return_field[index1]);
-              return_field[index1] /= weight;
-            }
-          }
-    }
-    else
-    {
-#ifdef USE_OPENMP
-#pragma omp parallel for collapse(3)
-#endif
-      for (int ix = 0; ix < local_0_target; ix++)
-        for (size_t iy = 0; iy < nfft_dim; iy++)
-          for (size_t iz = 0; iz < half_keep; iz++)
-          {
-            size_t ix_f = (size_t)(ix + local_0_start_target);
-            if (!(ix_f < half_keep || ix_f > nfft_dim - half_keep) ||
-                !(iy < half_keep || iy > nfft_dim - half_keep))
-              continue;
-            if ((ix_f == nfft_dim / 2) || (iy == nfft_dim / 2) || (iz == nfft_dim / 2))
-              continue;
-            int kx = (ix_f > nfft_dim / 2) ? (int)ix_f - (int)nfft_dim : (int)ix_f;
-            int ky = (iy > nfft_dim / 2) ? (int)iy - (int)nfft_dim : (int)iy;
-            int kz = (int)iz;
-            size_t ksquared = (size_t)(kx * kx + ky * ky + kz * kz);
-            if ((ksquared <= descriptor_kk_limit) && (ksquared != 0))
-            {
-              size_t index1 = (size_t)ix * nfft_dim * (nfft_dim / 2 + 1) + iy * (nfft_dim / 2 + 1) + iz;
-              complex weight = cabs(return_field[index1]);
-              return_field[index1] /= weight;
-            }
-          }
-    }
-  }
-
-  free(kept_y_local);
-  free(kept_y_f);
-  free(kept_x_local);
-  free(kept_x_f);
+  free(kept_slab_local);
+  free(kept_slab_f);
+  free(kept_full_local);
+  free(kept_full_f);
 
   // Transpose output field only for the fallback path (USE_SMALL_FFT writes directly in transposed order)
   if (!USE_SMALL_FFT)
