@@ -19,6 +19,9 @@
 
 #include <string>
 #include <cstring>
+#include <cstdlib>
+#include <cmath>
+#include <stdexcept>
 #include <map>
 
 #include <particle_container.hh>
@@ -28,6 +31,67 @@
 #include <cosmology_calculator.hh>
 
 enum class output_type {particles,field_lagrangian,field_eulerian};
+
+/*!
+ * @brief Log a fatal output error and stop all MPI tasks.
+ *
+ * For errors that only some tasks see, or that occur in a destructor (which must not throw):
+ * an exception there would leave the other tasks waiting in a collective call or terminate the run
+ * without a message.
+ */
+[[noreturn]] inline void output_fatal_error( const std::string &msg )
+{
+	music::elog << "Output failed: " << msg << std::endl;
+#if defined(USE_MPI)
+	MPI_Abort( MPI_COMM_WORLD, 1 );
+#endif
+	std::exit(1);
+}
+
+/*!
+ * @brief Periodically wrap a coordinate into [0, L) at the precision T stored in the file.
+ *
+ * The wrapped value is rounded to T before the upper edge is checked, so a value that rounds
+ * to L is mapped to 0. Throws for non-finite coordinates.
+ */
+template <typename T>
+inline T wrap_periodic( double x, double L )
+{
+	if( !std::isfinite(x) )
+		throw std::runtime_error("non-finite particle position in output");
+	double y = std::fmod(x, L);
+	if( y < 0.0 )
+		y += L;
+	const T yt = static_cast<T>(y);
+	return (yt < static_cast<T>(L)) ? yt : T(0);
+}
+
+//! Copy of the positions wrapped into [0, L) with wrap_periodic.
+template <typename T>
+inline std::vector<T> wrap_periodic_positions( const std::vector<T> &pos, double L )
+{
+	std::vector<T> wrapped( pos.size() );
+	for( size_t i = 0; i < pos.size(); ++i )
+		wrapped[i] = wrap_periodic<T>( pos[i], L );
+	return wrapped;
+}
+
+/*!
+ * @brief Name of the file written by this task when every MPI task writes its own file.
+ *
+ * Returns "<base>.<ext>" for one task and "<base>.<rank>.<ext>" for several, where <ext> is the
+ * extension of fname ("hdf5" if the file name has none; dots in directory names are ignored).
+ */
+inline std::string per_task_file_name( const std::string &fname, int rank, int ntasks )
+{
+	const std::string::size_type slash = fname.find_last_of('/');
+	const std::string::size_type dot = fname.find_last_of('.');
+	const bool has_ext = (dot != std::string::npos) && (slash == std::string::npos || dot > slash);
+	std::string name = has_ext ? fname.substr(0, dot) : fname;
+	if( ntasks > 1 )
+		name += "." + std::to_string(rank);
+	return name + "." + (has_ext ? fname.substr(dot + 1) : std::string("hdf5"));
+}
 
 
 class output_plugin

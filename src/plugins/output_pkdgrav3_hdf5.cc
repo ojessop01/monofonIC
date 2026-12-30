@@ -23,19 +23,7 @@
 #include <typeinfo>
 
 #include <output_plugin.hh>
-#include "HDF_IO.hh"
-
-template <typename T>
-std::vector<T> from_6array(const T *a)
-{
-  return std::vector<T>{{a[0], a[1], a[2], a[3], a[4], a[5]}};
-}
-
-template <typename T>
-std::vector<T> from_value(const T a)
-{
-  return std::vector<T>{{a}};
-}
+#include <output_hdf5_common.hh>
 
 template <typename T>
 std::vector<T> recenter_pkd_coordinates(const std::vector<T> &coords)
@@ -43,10 +31,9 @@ std::vector<T> recenter_pkd_coordinates(const std::vector<T> &coords)
   std::vector<T> shifted(coords);
   for (size_t i = 0; i < shifted.size(); ++i)
   {
-    double x = std::fmod(static_cast<double>(shifted[i]), 1.0);
-    if (x < 0.0)
-      x += 1.0;
-    shifted[i] = static_cast<T>(x - 0.5);
+    // rounding to T can give +0.5, which is the same point as -0.5
+    const T x = static_cast<T>(wrap_periodic<double>(shifted[i], 1.0) - 0.5);
+    shifted[i] = (x < T(0.5)) ? x : T(-0.5);
   }
   return shifted;
 }
@@ -164,18 +151,7 @@ public:
     header_.flag_entropy_ics = 0;
     header_.flag_doubleprecision = (typeid(write_real_t) == typeid(double)) ? 1 : 0;
 
-    std::string::size_type pos = fname_.find_last_of(".");
-    std::string fname_prefix = (pos == std::string::npos) ? fname_ : fname_.substr(0, pos);
-    std::string fname_suffix = (pos == std::string::npos) ? "hdf5" : fname_.substr(pos + 1);
-
-    this_fname_ = fname_prefix;
-#ifdef USE_MPI
-    int thisrank = 0;
-    MPI_Comm_rank(MPI_COMM_WORLD, &thisrank);
-    if (num_files_ > 1)
-      this_fname_ += "." + std::to_string(thisrank);
-#endif
-    this_fname_ += "." + fname_suffix;
+    this_fname_ = per_task_file_name(fname_, CONFIG::MPI_task_rank, num_files_);
 
     unlink(this_fname_.c_str());
     HDFCreateFile(this_fname_);
@@ -186,6 +162,7 @@ public:
     if (std::uncaught_exceptions())
       return;
 
+    try {
     HDFCreateGroup(this_fname_, "Header");
     HDFWriteGroupAttribute(this_fname_, "Header", "NumPart_ThisFile", from_6array<size_t>(header_.npart));
     HDFWriteGroupAttribute(this_fname_, "Header", "NumPart_Total", from_6array<size_t>(header_.npart_total));
@@ -238,6 +215,9 @@ public:
     HDFWriteGroupAttribute(this_fname_, "Units", "dComovingGmPerCcUnit", dComovingGmPerCcUnit_);
     HDFWriteGroupAttribute(this_fname_, "Units", "Unit mass in solar masses", dMsolUnit_);
     HDFWriteGroupAttribute(this_fname_, "Units", "Unit velocity in km/sec", dKmPerSecUnit_);
+    } catch (const std::exception &e) {
+      output_fatal_error(e.what());
+    }
 
     music::ilog << this->interface_name_ << " output plugin wrote to '" << this_fname_ << "'" << std::endl;
   }
@@ -262,23 +242,9 @@ public:
     return false;
   }
 
-  int get_species_idx(const cosmo_species &s) const
-  {
-    switch (s)
-    {
-    case cosmo_species::dm:
-      return 1;
-    case cosmo_species::baryon:
-      return 0;
-    case cosmo_species::neutrino:
-      return 3;
-    }
-    return -1;
-  }
-
   void write_particle_data(const particle::container &pc, const cosmo_species &s, double Omega_species)
   {
-    int sid = get_species_idx(s);
+    int sid = gadget_species_idx(s);
     assert(sid != -1);
 
     header_.npart[sid] = pc.get_local_num_particles();
