@@ -16,7 +16,10 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #pragma once
 
+#include <algorithm>
 #include <limits>
+#include <stdexcept>
+#include <string>
 #include <math/vec3.hh>
 #include <grid_ghosts.hh>
 #include <grid_interpolate.hh>
@@ -39,6 +42,20 @@ namespace particle
         lattice_fcc = 2, // FCC: face-centered cubic
         lattice_rsc = 3, // RSC: refined simple cubic
     };
+
+    //! converts [setup] ParticleLoad (case-insensitive) to a lattice type, throws for unknown values
+    inline lattice lattice_from_string( std::string str )
+    {
+        std::transform(str.begin(), str.end(), str.begin(), ::tolower);
+        if( str == "sc" )     return lattice_sc;
+        if( str == "bcc" )    return lattice_bcc;
+        if( str == "fcc" )    return lattice_fcc;
+        if( str == "rsc" )    return lattice_rsc;
+        if( str == "glass" )  return lattice_glass;
+        if( str == "masked" ) return lattice_masked;
+        music::elog << "Unknown ParticleLoad \'" << str << "\', expected sc, bcc, fcc, rsc, glass or masked." << std::endl;
+        throw std::runtime_error("Unknown ParticleLoad \'" + str + "\'");
+    }
 
     // const std::vector<std::vector<bool>> lattice_masks =
     // {
@@ -379,8 +396,8 @@ namespace particle
                 const real_t pmeanmass = munit / global_num_particles_;
 
                 bool bmass_negative = false;
-                real_t mean_pm = 0.0;//field.mean() * pmeanmass;
-                real_t std_pm  = 0.0; //field.std()  * pmeanmass;
+                double mean_pm = 0.0;//field.mean() * pmeanmass;
+                double std_pm  = 0.0; //field.std()  * pmeanmass;
 
                 // read out values from phase shifted field and set assoc. particle's value
                 for (size_t i = 0, ipcount = 0; i < field.size(0); ++i)
@@ -420,7 +437,7 @@ namespace particle
                 #endif
                 mean_pm /= global_num_particles_;
                 std_pm /= global_num_particles_;
-                std_pm -= mean_pm*mean_pm;
+                std_pm = std::sqrt(std::max(0.0, std_pm - mean_pm*mean_pm));
                 
                 // diagnostics
                 music::ilog << "Particle Mass :  mean/munit = " << mean_pm/munit  << " ; fractional RMS = " << std_pm / mean_pm * 100.0 << "%" << std::endl;
