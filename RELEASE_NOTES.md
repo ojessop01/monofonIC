@@ -38,6 +38,18 @@
 - **Fix:** PANPHASIA descriptors longer than 100 characters are rejected instead of overflowing a buffer.
 - **Change:** `cosmology/norm` set without fnl or gnl gives a warning that it has no effect; it only
   applies to non-Gaussian runs.
+- **Fix:** Gadget-HDF5 and SWIFT output no longer stop with `transfer = CLASS` when
+  `cosmology/ztarget` is not set (it defaults to 0, as in the CLASS plugin).
+- **Fix:** grafic2 output sets `hydro=.true.` in `ramses.nml` when `DoBaryons = yes` (the old key
+  `baryons` still works).
+- **Fix:** masked particle loads report the RMS of the particle masses (it was the variance); single
+  precision MPI builds no longer overwrite memory there.
+- **Fix:** the theta columns of `input_transfer.txt` (also stored in SWIFT ICs) were copies of the
+  delta columns for `CLASS` and `CAMB_file`.
+- **Change:** PANPHASIA-HO no longer prints timing and cell-count messages on every MPI task; SWIFT
+  output logs one line per particle type.
+- **Fix:** `test_transfer_functions` fails when a transfer plugin throws (it passed with NaN);
+  `test_mpi_consistency_panphasia` is registered only with `ENABLE_PANPHASIA`.
 - **Change:** switches (e.g. `DoFixing`) accept yes/no, true/false, on/off or 1/0 in any case;
   other values are an error instead of silently giving the default.
 - **Change:** `#`, `;` and `%` start a comment only at the start of a line or after white space
