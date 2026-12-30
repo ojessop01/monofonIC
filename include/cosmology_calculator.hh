@@ -390,8 +390,7 @@ public:
         m_n_s_ = cosmo_param_["n_s"];
         m_sqrtpnorm_ = cosmo_param_["sqrtpnorm"];
         
-        double k_p = cosmo_param_["k_p"] / cosmo_param_["h"];
-        tnorm_ = std::sqrt(2.0 * M_PI * M_PI * cosmo_param_["A_s"] * std::pow(1.0 / k_p, cosmo_param_["n_s"] - 1) / std::pow(2.0 * M_PI, 3.0));
+        tnorm_ = cosmo_param_.sqrt_primordial_power(cosmo_param_["A_s"]);
     }
 
     //! destructor
