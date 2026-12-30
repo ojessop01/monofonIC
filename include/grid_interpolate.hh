@@ -17,6 +17,9 @@
 #pragma once
 
 #include <array>
+#include <climits>
+#include <numeric>
+#include <stdexcept>
 #include <vector>
 
 #include <general.hh>
@@ -197,37 +200,71 @@ struct grid_interpolate
     return owner_of_slab_[ix];
   }
 
-  void domain_decompose_pos(std::vector<vec3> &pos) const noexcept
+  //! send each position (in grid units) to the task that owns its slab, together with its id
+  void domain_decompose_pos(std::vector<vec3> &pos, std::vector<size_t> &ids) const
   {
     if (is_distributed_trait)
     {
 #if defined(USE_MPI)
-      std::sort(pos.begin(), pos.end(), [&](auto x1, auto x2) { return this->get_task(x1) < this->get_task(x2); });
-      std::vector<int> sendcounts(MPI::get_size(), 0), sendoffsets(MPI::get_size(), 0);
-      std::vector<int> recvcounts(MPI::get_size(), 0), recvoffsets(MPI::get_size(), 0);
-      for (auto x : pos)
+      const int ntasks = MPI::get_size();
+
+      // group positions and ids by target task
+      std::vector<int> task(pos.size());
+      std::vector<size_t> sendcounts(ntasks, 0), recvcounts(ntasks, 0);
+      for (size_t i = 0; i < pos.size(); ++i)
       {
-        sendcounts[this->get_task(x)] += 3;
+        task[i] = this->get_task(pos[i]);
+        ++sendcounts[task[i]];
+      }
+      std::vector<size_t> cursor(ntasks, 0);
+      for (int i = 1; i < ntasks; ++i)
+        cursor[i] = cursor[i - 1] + sendcounts[i - 1];
+      std::vector<vec3> sendpos(pos.size());
+      std::vector<size_t> sendids(pos.size());
+      for (size_t i = 0; i < pos.size(); ++i)
+      {
+        const size_t j = cursor[task[i]]++;
+        sendpos[j] = pos[i];
+        sendids[j] = ids[i];
       }
 
-      MPI_Alltoall(&sendcounts[0], 1, MPI_INT, &recvcounts[0], 1, MPI_INT, MPI_COMM_WORLD);
+      MPI_Alltoall(sendcounts.data(), 1, MPI_UNSIGNED_LONG_LONG, recvcounts.data(), 1, MPI_UNSIGNED_LONG_LONG, MPI_COMM_WORLD);
 
-      size_t tot_receive = recvcounts[0];
-//      size_t tot_send = sendcounts[0];
-      for (int i = 1; i < MPI::get_size(); ++i)
+      // MPI counts and offsets are int
+      const size_t tot_send = pos.size();
+      const size_t tot_receive = std::accumulate(recvcounts.begin(), recvcounts.end(), size_t(0));
+      int too_many = (tot_send > size_t(INT_MAX) || tot_receive > size_t(INT_MAX));
+      MPI_Allreduce(MPI_IN_PLACE, &too_many, 1, MPI_INT, MPI_LOR, MPI_COMM_WORLD);
+      if (too_many)
       {
-        sendoffsets[i] = sendcounts[i - 1] + sendoffsets[i - 1];
-        recvoffsets[i] = recvcounts[i - 1] + recvoffsets[i - 1];
-        tot_receive += recvcounts[i];
-//        tot_send += sendcounts[i];
+        music::elog << "Too many glass particles per MPI task (limit " << INT_MAX << "), use more tasks." << std::endl;
+        throw std::runtime_error("too many glass particles per MPI task");
       }
 
-      std::vector<vec3> recvbuf(tot_receive/3,{0.,0.,0.});
+      std::vector<int> isendcounts(ntasks), isendoffsets(ntasks, 0), irecvcounts(ntasks), irecvoffsets(ntasks, 0);
+      for (int i = 0; i < ntasks; ++i)
+      {
+        isendcounts[i] = int(sendcounts[i]);
+        irecvcounts[i] = int(recvcounts[i]);
+        if (i > 0)
+        {
+          isendoffsets[i] = isendoffsets[i - 1] + isendcounts[i - 1];
+          irecvoffsets[i] = irecvoffsets[i - 1] + irecvcounts[i - 1];
+        }
+      }
 
-      MPI_Alltoallv(&pos[0], &sendcounts[0], &sendoffsets[0], MPI::get_datatype<real_t>(),
-                    &recvbuf[0], &recvcounts[0], &recvoffsets[0], MPI::get_datatype<real_t>(), MPI_COMM_WORLD);
+      MPI_Datatype vec3_type;
+      MPI_Type_contiguous(3, MPI::get_datatype<real_t>(), &vec3_type);
+      MPI_Type_commit(&vec3_type);
 
-      pos.swap( recvbuf );
+      pos.assign(tot_receive, {0., 0., 0.});
+      ids.assign(tot_receive, 0);
+      MPI_Alltoallv(sendpos.data(), isendcounts.data(), isendoffsets.data(), vec3_type,
+                    pos.data(), irecvcounts.data(), irecvoffsets.data(), vec3_type, MPI_COMM_WORLD);
+      MPI_Alltoallv(sendids.data(), isendcounts.data(), isendoffsets.data(), MPI_UNSIGNED_LONG_LONG,
+                    ids.data(), irecvcounts.data(), irecvoffsets.data(), MPI_UNSIGNED_LONG_LONG, MPI_COMM_WORLD);
+
+      MPI_Type_free(&vec3_type);
 #endif
     }
   }

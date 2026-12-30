@@ -172,7 +172,7 @@ public:
 
 			off_p_task.push_back( 0 );
 			std::partial_sum(nump_p_task.begin(), nump_p_task.end(), std::back_inserter(off_p_task) );
-			this_offset = nump_p_task.at(mpi_rank);
+			this_offset = off_p_task.at(mpi_rank);
 		#endif
 
 		return this_offset;

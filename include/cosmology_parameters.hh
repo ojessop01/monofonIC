@@ -89,6 +89,14 @@ namespace cosmology
         //! read-only access to every cosmological parameter, e.g. to record them
         const std::map<std::string, double> &get_all() const { return pmap_; }
 
+        //! sqrt(2 pi^2 A_s k_p^(1-n_s) / (2 pi)^3) with k_p in h/Mpc: the primordial amplitude that normalises
+        //! a transfer function to A_s; A_s is passed explicitly as it may be derived from sigma_8
+        double sqrt_primordial_power(double A_s) const
+        {
+            const double k_p = this->get("k_p") / this->get("h");
+            return std::sqrt(2.0 * M_PI * M_PI * A_s * std::pow(1.0 / k_p, this->get("n_s") - 1.0) / std::pow(2.0 * M_PI, 3.0));
+        }
+
         //! get routine for what the "total matter" component is
         cosmology::total_type_t get_total_type() const noexcept {
             return total_type_;
