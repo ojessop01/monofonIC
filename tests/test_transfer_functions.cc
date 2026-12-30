@@ -125,13 +125,7 @@ void evaluate_transfer_functions(
         }
 
         for (size_t i = 0; i < n_types; ++i) {
-            try {
-                const double value = tf_plugin.compute(k, TF_TYPES[i]);
-                tf_values[i].push_back(value);
-            } catch (...) {
-                // If computation fails, use NaN
-                tf_values[i].push_back(std::nan(""));
-            }
+            tf_values[i].push_back(tf_plugin.compute(k, TF_TYPES[i]));
         }
     }
 }
