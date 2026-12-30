@@ -25,6 +25,7 @@ The test suite consists of:
 | `test_2lpt_baryons_generic` | 2LPT | sc (32³) | Yes | No | Generic HDF5 |
 | `test_2lpt_baryons_vrel_gadget` | 2LPT | sc (32³) | Yes | Yes | Gadget HDF5 |
 | `test_2lpt_baryons_swift` | 2LPT | sc (32³) | Yes | No | SWIFT HDF5 |
+| `test_2lpt_baryons_no_relative_mode_swift` | 2LPT | sc (32³) | Yes, no relative mode (CLASS) | Ignored | SWIFT HDF5, checked against a run with the default (`scripts/test_baryon_cdm_relative_mode.py`) |
 
 All tests use:
 - Grid resolution: 32³ (fast execution)
@@ -39,7 +40,7 @@ All tests use:
 | Test Name | Description |
 |-----------|-------------|
 | `test_mpi_consistency` | Runs the same 2LPT configuration with 1, 2, and 4 MPI tasks and verifies outputs are identical |
-| `test_mpi_consistency_panphasia` | The same for the white noise of PANPHASIA with an old descriptor (`Panph1`, `WhiteNoiseOnly = yes`, 36³) |
+| `test_mpi_consistency_panphasia` | The same for the white noise of PANPHASIA with an old descriptor (`Panph1`, `WhiteNoiseOnly = yes`, 36³; PANPHASIA builds only) |
 
 **Purpose**: Ensures that MPI parallelization is deterministic and doesn't introduce non-determinism or bugs. This test catches:
 - MPI-related race conditions

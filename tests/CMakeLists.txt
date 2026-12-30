@@ -156,6 +156,21 @@ add_regression_test(
     test_2lpt_baryons_swift.hdf5
 )
 
+# baryons without the baryon-CDM relative mode (DoBaryonCDMRelativeMode = no), checked against a run with the
+# default instead of a stored reference (CLASS results differ slightly between builds); CLASS gives a baryon-CDM difference
+if(ENABLE_CLASS)
+    add_test(
+        NAME test_2lpt_baryons_no_relative_mode_swift
+        COMMAND ${Python3_EXECUTABLE}
+            ${TEST_SCRIPT_DIR}/test_baryon_cdm_relative_mode.py
+            $<TARGET_FILE:monofonIC>
+            ${TEST_CONFIG_DIR}/test_2lpt_baryons_no_relative_mode_swift.conf
+            ${CMAKE_CURRENT_BINARY_DIR}/work_no_relative_mode
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+    )
+    set_tests_properties(test_2lpt_baryons_no_relative_mode_swift PROPERTIES TIMEOUT 600 LABELS "regression")
+endif()
+
 # all 2LPT/3LPT potentials and densities (testing mode 'potentials_and_densities')
 add_regression_test(
     test_lpt_terms
@@ -254,20 +269,22 @@ if(MPI_CXX_FOUND)
     message(STATUS "Test test_mpi_consistency_3lpt: Registered (tests with 1, 2, and 4 MPI tasks)")
 
     # PANPHASIA with an old descriptor (Panph1), white noise only
-    add_test(
-        NAME test_mpi_consistency_panphasia
-        COMMAND bash ${MPI_TEST_SCRIPT}
-                $<TARGET_FILE:monofonIC>
-                ${TEST_CONFIG_DIR}/test_panphasia_mpi.conf
-                ${COMPARE_SCRIPT}
-                ${Python3_EXECUTABLE}
-        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-    )
-    set_tests_properties(test_mpi_consistency_panphasia PROPERTIES
-        TIMEOUT 600
-        LABELS "mpi;regression"
-    )
-    message(STATUS "Test test_mpi_consistency_panphasia: Registered (tests with 1, 2, and 4 MPI tasks)")
+    if(ENABLE_PANPHASIA)
+        add_test(
+            NAME test_mpi_consistency_panphasia
+            COMMAND bash ${MPI_TEST_SCRIPT}
+                    $<TARGET_FILE:monofonIC>
+                    ${TEST_CONFIG_DIR}/test_panphasia_mpi.conf
+                    ${COMPARE_SCRIPT}
+                    ${Python3_EXECUTABLE}
+            WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+        )
+        set_tests_properties(test_mpi_consistency_panphasia PROPERTIES
+            TIMEOUT 600
+            LABELS "mpi;regression"
+        )
+        message(STATUS "Test test_mpi_consistency_panphasia: Registered (tests with 1, 2, and 4 MPI tasks)")
+    endif()
 else()
     message(STATUS "Test test_mpi_consistency: Skipped (MPI not available)")
 endif()
