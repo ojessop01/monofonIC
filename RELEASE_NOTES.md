@@ -7,14 +7,13 @@
 - **2LPT** (`LPTorder >= 2`): the source is computed from squares only,
   (tr H)²/2 − Σ H_ii²/2 − Σ_{i<j} H_ij². Round-off only: about 6e-16 relative in displacements
   and velocities (256³ and 384³ tests). No legacy option.
-
-### Other changes
-
-- **Change:** 2LPT needs one convolution buffer less: peak memory with field output is 0.61 of
-  v1.2b (384³).
-- **Change:** the 3LPT potentials are combined for particle output and grids are allocated later
-  and released earlier during output. Peak memory relative to v1.2b (384³): 0.84 (2LPT) and 0.91
-  (3LPT) with field output, 0.74 and 0.66 with SWIFT output.
+- **PANPHASIA, old descriptors (`[Panph1,...]`)**: the PANPHASIA grid is now at least `GridRes`.
+  It was `GridRes` rounded down to base·2ⁿ (base 9, `GridRes = 1728` gave 1152³) unless
+  `PanphasiaMinRootResolution` was larger, leaving the modes above its Nyquist frequency empty
+  (white-noise variance 0.27 instead of 1 at `GridRes = 54` with a 36³ grid). Configurations whose
+  grid was already ≥ `GridRes` are unchanged. Legacy option: `[random] PanphasiaLegacyGridSize = yes`.
+- **g_NL** had the opposite sign to the convention of f_NL; both now expand the same Phi. All runs
+  with `gnl != 0`: 4.7e-4 relative rms in phi(1) (64³, 200 Mpc/h, `gnl = 1e5`; linear in gnl).
 - **Glass particle load with MPI**: particle IDs no longer depend on the number of MPI tasks; they
   are now the same as in a serial run. Positions and masses are unchanged.
 - **Eulerian field output** (`generic` with `generic_out_eulerian`, `grafic2` baryons): hbar now uses
@@ -26,6 +25,37 @@
 
 ### Other changes
 
+- **Change:** 2LPT needs one convolution buffer less: peak memory with field output is 0.61 of
+  v1.2b (384³).
+- **Change:** the 3LPT potentials are combined for particle output and grids are allocated later
+  and released earlier during output. Peak memory relative to v1.2b (384³): 0.84 (2LPT) and 0.91
+  (3LPT) with field output, 0.74 and 0.66 with SWIFT output.
+- **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
+  since the growth-factor update of 25 October 2025.
+- **Addition:** test `test_mpi_consistency_panphasia`.
+- **Fix:** the SWIFT, Gadget-HDF5 and AREPO output plugins no longer stop when `DoBaryons`,
+  `DoFixing`, `DoInversion`, `DoBaryonVrel`, `LPTorder`, `ParticleLoad` or `ParameterSet` are not set;
+  the header records `LPT Order = 3` if `LPTorder` is not set.
+- **Fix:** the regression tests pass in single precision builds. They compared to the double precision
+  references at 1e-9; the ICs agree to 5e-6.
+- **Fix:** PANPHASIA with old descriptors no longer hangs when `GridRes` is below half the descriptor base.
+- **Fix:** PANPHASIA-HO errors while computing the field now stop the run instead of only being logged.
+- **Change:** PANPHASIA with old descriptors stops if `[setup] shift_x/y/z` are non-zero (they were ignored).
+- **Fix:** PANPHASIA descriptors longer than 100 characters are rejected instead of overflowing a buffer.
+- **Change:** `cosmology/norm` set without fnl or gnl gives a warning that it has no effect; it only
+  applies to non-Gaussian runs.
+- **Fix:** Gadget-HDF5 and SWIFT output no longer stop with `transfer = CLASS` when
+  `cosmology/ztarget` is not set (it defaults to 0, as in the CLASS plugin).
+- **Fix:** grafic2 output sets `hydro=.true.` in `ramses.nml` when `DoBaryons = yes` (the old key
+  `baryons` still works).
+- **Fix:** masked particle loads report the RMS of the particle masses (it was the variance); single
+  precision MPI builds no longer overwrite memory there.
+- **Fix:** the theta columns of `input_transfer.txt` (also stored in SWIFT ICs) were copies of the
+  delta columns for `CLASS` and `CAMB_file`.
+- **Change:** PANPHASIA-HO no longer prints timing and cell-count messages on every MPI task; SWIFT
+  output logs one line per particle type.
+- **Fix:** `test_transfer_functions` fails when a transfer plugin throws (it passed with NaN);
+  `test_mpi_consistency_panphasia` is registered only with `ENABLE_PANPHASIA`.
 - **Fix:** glass loads with MPI handle up to 2^31-1 particles per task (was about 7e8, beyond which
   the exchange overflowed silently) and stop with an error above.
 - **Fix:** Fourier interpolation between grids of different size no longer deadlocks or reads out of
@@ -36,8 +66,6 @@
   testing outputs) was mis-scaled and mostly NaN.
 - **Fix:** grid HDF5 output (testing modes, plane-wave diagnostics) stops with an error when the
   file or dataset cannot be created, instead of printing HDF5 errors and continuing.
-- **Fix:** the particle mass diagnostic ("fractional RMS") of masked particle loads printed the
-  variance instead of the RMS; for uniform masses it printed NaN.
 - **Fix:** `particle_container::get_local_offset()` returned the local particle count instead of the
   offset of the task's first particle (no caller in monofonIC).
 - **Change:** a warning is printed when a constraint field is combined with `DoFixing` or
@@ -52,14 +80,7 @@
 - **Fix:** the densities of the testing mode `potentials_and_densities` (`delta`, `delta2`, `delta3`)
   and the plane-wave `delta_amplitude` now use delta = -nabla^2 phi as the ICs; they had the opposite
   sign. Reference of `test_lpt_terms` updated (only these three datasets change sign).
-- **Fix:** PANPHASIA with old descriptors (`[Panph1,...]`) stopped with a floating point exception
-  since the growth-factor update of 25 October 2025.
-- **Addition:** test `test_mpi_consistency_panphasia`.
-- **Fix:** the SWIFT, Gadget-HDF5 and AREPO output plugins no longer stop when `DoBaryons`,
-  `DoFixing`, `DoInversion`, `DoBaryonVrel`, `LPTorder`, `ParticleLoad` or `ParameterSet` are not set;
-  the header records `LPT Order = 3` if `LPTorder` is not set.
-- **Fix:** the regression tests pass in single precision builds. They compared to the double precision
-  references at 1e-9; the ICs agree to 5e-6.
+- **Fix:** the particle mass diagnostic printed NaN for uniform masses.
 
 ## v1.2b (4 December 2026)
 

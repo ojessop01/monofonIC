@@ -371,7 +371,6 @@ void Grid_FFT<data_t, bdistributed>::FourierInterpolateCopyTo( grid_fft_t &grid_
         if( offsets_recv[i+1] < offsets_recv[i] + sizes_recv[i] ) offsets_recv[i+1] = offsets_recv[i] + sizes_recv[i];
     }
 
-    // Fourier space elements are ccomplex_t for both real and complex grids
     const MPI_Datatype datatype = MPI::get_datatype<ccomplex_t>();
 
     const size_t slicesz = grid_from.size(1) * grid_from.size(3);
