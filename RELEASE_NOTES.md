@@ -7,6 +7,15 @@
 - **2LPT** (`LPTorder >= 2`): the source is computed from squares only,
   (tr H)²/2 − Σ H_ii²/2 − Σ_{i<j} H_ij². Round-off only: about 6e-16 relative in displacements
   and velocities (256³ and 384³ tests). No legacy option.
+- **PANPHASIA, old descriptors (`[Panph1,...]`)**: the PANPHASIA grid is now at least `GridRes`.
+  It was `GridRes` rounded down to base·2ⁿ (base 9, `GridRes = 1728` gave 1152³) unless
+  `PanphasiaMinRootResolution` was larger, leaving the modes above its Nyquist frequency empty
+  (white-noise variance 0.27 instead of 1 at `GridRes = 54` with a 36³ grid). Configurations whose
+  grid was already ≥ `GridRes` are unchanged. Legacy option: `[random] PanphasiaLegacyGridSize = yes`.
+- **g_NL** had the opposite sign to the convention of f_NL; both now expand the same Phi. All runs
+  with `gnl != 0`: 4.7e-4 relative rms in phi(1) (64³, 200 Mpc/h, `gnl = 1e5`; linear in gnl).
+- **`CLASS` with `sigma_8` and `k_p` other than 0.05**: CLASS now uses `k_p` as its pivot scale;
+  sigma_8 was off by (k_p/0.05)^((1-n_s)/2), e.g. 0.760 instead of 0.8 for `k_p = 0.002`.
 
 ### Other changes
 
@@ -23,6 +32,39 @@
   the header records `LPT Order = 3` if `LPTorder` is not set.
 - **Fix:** the regression tests pass in single precision builds. They compared to the double precision
   references at 1e-9; the ICs agree to 5e-6.
+- **Fix:** PANPHASIA with old descriptors no longer hangs when `GridRes` is below half the descriptor base.
+- **Fix:** PANPHASIA-HO errors while computing the field now stop the run instead of only being logged.
+- **Change:** PANPHASIA with old descriptors stops if `[setup] shift_x/y/z` are non-zero (they were ignored).
+- **Fix:** PANPHASIA descriptors longer than 100 characters are rejected instead of overflowing a buffer.
+- **Change:** `cosmology/norm` set without fnl or gnl gives a warning that it has no effect; it only
+  applies to non-Gaussian runs.
+- **Fix:** Gadget-HDF5 and SWIFT output no longer stop with `transfer = CLASS` when
+  `cosmology/ztarget` is not set (it defaults to 0, as in the CLASS plugin).
+- **Fix:** grafic2 output sets `hydro=.true.` in `ramses.nml` when `DoBaryons = yes` (the old key
+  `baryons` still works).
+- **Fix:** masked particle loads report the RMS of the particle masses (it was the variance); single
+  precision MPI builds no longer overwrite memory there.
+- **Fix:** the theta columns of `input_transfer.txt` (also stored in SWIFT ICs) were copies of the
+  delta columns for `CLASS` and `CAMB_file`.
+- **Change:** PANPHASIA-HO no longer prints timing and cell-count messages on every MPI task; SWIFT
+  output logs one line per particle type.
+- **Fix:** `test_transfer_functions` fails when a transfer plugin throws (it passed with NaN);
+  `test_mpi_consistency_panphasia` is registered only with `ENABLE_PANPHASIA`.
+- **Fix:** `CLASS` stopped with an input error when `m_nu1 = 0` and `m_nu2` or `m_nu3` is set.
+- **Change:** warning when a given `Omega_L` is replaced by 1 - Omega_m - Omega_r (flatness).
+- **Fix:** overriding parameters of a `ParameterSet` no longer modifies the stored set.
+- **Fix:** `eisenstein` with `Omega_b = 0` stops with an error message instead of `exit(1)`.
+- **Fix:** `CAMB_file` ignored the last row of a table without a final newline.
+- **Change:** warning when `ztarget` is set with `eisenstein`; log notes on how massive neutrinos
+  are treated by the growth factors, `eisenstein` and `CAMB_file`.
+- **Fix:** `ZeroRadiation = true`: initial slopes of the third-order growth factors; these change by
+  about 1e-8 at z = 99 (particle data of a 3LPT run unchanged).
+- **Fix:** `input_transfer.txt` and SWIFT `ICs_parameters/InputTransferFunctions` show the amplitudes
+  used for the ICs (delta was divided by D+(ztarget) twice).
+- **Fix:** column header of `input_powerspec.txt`; `GrowthFactors.txt` labels its third column dotD
+  (not f) and is written as `<config>_GrowthFactors.txt` like the other tables.
+- **Fix:** example.conf: `transfer = CAMB_file`, `TransferComponent` defaults to `matter`; documents
+  the unit of `k_p`, the flatness condition and the treatment of massive neutrinos.
 
 ## v1.2b (4 December 2026)
 

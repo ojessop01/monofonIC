@@ -129,16 +129,17 @@ private:
     const double Tnu = std::pow(4./11.,1./3.);
 
     if( cosmo_params_.get("N_nu_massive") > 0 ){
-      std::stringstream sstr;
-      if( cosmo_params_.get("m_nu1") > 1e-9 ) sstr << cosmo_params_.get("m_nu1");
-      if( cosmo_params_.get("m_nu2") > 1e-9 ) sstr << ", " << cosmo_params_.get("m_nu2");
-      if( cosmo_params_.get("m_nu3") > 1e-9 ) sstr << ", " << cosmo_params_.get("m_nu3");
-      add_class_parameter("m_ncdm", sstr.str().c_str());
-      sstr.str(std::string());
-      if( cosmo_params_.get("m_nu1") > 1e-9 ) sstr << Tnu;
-      if( cosmo_params_.get("m_nu2") > 1e-9 ) sstr << ", " << Tnu;
-      if( cosmo_params_.get("m_nu3") > 1e-9 ) sstr << ", " << Tnu;
-      add_class_parameter("T_ncdm", sstr.str().c_str());
+      // comma-separated lists of the non-zero masses and their temperatures
+      std::stringstream sm, sT;
+      for( auto key : {"m_nu1", "m_nu2", "m_nu3"} ){
+        if( cosmo_params_.get(key) > 1e-9 ){
+          if( !sm.str().empty() ){ sm << ", "; sT << ", "; }
+          sm << cosmo_params_.get(key);
+          sT << Tnu;
+        }
+      }
+      add_class_parameter("m_ncdm", sm.str().c_str());
+      add_class_parameter("T_ncdm", sT.str().c_str());
     }
     
     // change above to enable
@@ -156,6 +157,7 @@ private:
       add_class_parameter("sigma8", cosmo_params_.get("sigma_8"));
     }
     add_class_parameter("n_s", cosmo_params_.get("n_s"));
+    add_class_parameter("k_pivot", cosmo_params_.get("k_p")); // in 1/Mpc, as tnorm_ below
     add_class_parameter("alpha_s", 0.0);
     add_class_parameter("T_cmb", cosmo_params_.get("Tcmb"));
     add_class_parameter("YHe", cosmo_params_.get("YHe"));
@@ -444,11 +446,11 @@ private:
     std::vector<std::vector<double>> t_ncdm_n;
     if (ba_.has_ncdm == _TRUE_) {
       call_perturb_sources_at_tau(index_md, 0, pt_.index_tp_delta_ncdm1, tau, &d_ncdm[0]);
-      call_perturb_sources_at_tau(index_md, 0, pt_.index_tp_theta_ncdm1, tau, &t_ncdm[0]);
       for (int n = 0; n < ba_.N_ncdm; ++n) {
         t_ncdm_n.emplace_back(nk, 0.0);
         call_perturb_sources_at_tau(index_md, 0, pt_.index_tp_theta_ncdm1 + n, tau, &t_ncdm_n[n][0]);
       }
+      t_ncdm = t_ncdm_n[0];
     }
     auto theta_weighted = [&](bool with_ncdm) {
       double den = rho_b + rho_c;
@@ -580,8 +582,7 @@ public:
     double A_s_ = pm_.A_s;//the_ClassEngine_->get_A_s(); // this either the input one, or the one computed from sigma8
 
     // compute the normalisation to interface with MUSIC
-    double k_p = cosmo_params["k_p"] / cosmo_params["h"];
-    tnorm_ = std::sqrt(2.0 * M_PI * M_PI * A_s_ * std::pow(1.0 / k_p, cosmo_params["n_s"] - 1) / std::pow(2.0 * M_PI, 3.0));
+    tnorm_ = cosmo_params.sqrt_primordial_power(A_s_);
 
     // compute the transfer function at z=0 using CLASS engine
     music::ilog << "CLASS is set to use for the \'total\' transfer function: ";
