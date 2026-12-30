@@ -110,6 +110,8 @@ public:
 
     //! pointer to an instance of a transfer function plugin
     std::unique_ptr<TransferFunction_plugin> transfer_function_;
+    //! self-consistent finite-temperature & streaming baryon-CDM LPT solver
+    BaryonThermoLPTSolver baryon_thermo_lpt_;
 double Dnow_, Dplus_start_, Dplus_target_, astart_, atarget_;
 
 private:
@@ -386,8 +388,19 @@ public:
         m_n_s_ = cosmo_param_["n_s"];
         m_sqrtpnorm_ = cosmo_param_["sqrtpnorm"];
         
-        double k_p = cosmo_param_["k_p"] / cosmo_param_["h"];
-        tnorm_ = std::sqrt(2.0 * M_PI * M_PI * cosmo_param_["A_s"] * std::pow(1.0 / k_p, cosmo_param_["n_s"] - 1) / std::pow(2.0 * M_PI, 3.0));
+        tnorm_ = cosmo_param_.sqrt_primordial_power(cosmo_param_["A_s"]);
+
+        if (cf.get_value_safe<bool>("setup", "DoBaryons", false) &&
+            cf.get_value_safe<bool>("setup", "DoBaryonFiniteTemp", false))
+        {
+            const auto *tpd = transfer_function_->get_thermo_perturb_data();
+            if (tpd == nullptr)
+            {
+                throw std::runtime_error("setup/DoBaryonFiniteTemp = yes requires cosmology/transfer = CLASS.");
+            }
+            const bool is_glass = (cf.get_value_safe<std::string>("setup", "ParticleLoad", "sc") == "glass");
+            baryon_thermo_lpt_.initialise(*tpd, cf, is_glass);
+        }
     }
 
     //! destructor
@@ -481,10 +494,10 @@ public:
                 const double dbc = this->get_amplitude(k, delta_bc);
                 const double db  = dm + fc * dbc;
                 const double dc  = dm - fb * dbc;
-                const double tm  = this->get_amplitude(k, delta_matter) * Dplus_start_ / Dplus_target_;
+                const double tm  = this->get_amplitude(k, theta_matter) * Dplus_start_ / Dplus_target_;
                 const double tbc = this->get_amplitude(k, theta_bc);
-                const double tb  = dm + fc * dbc;
-                const double tc  = dm - fb * dbc;
+                const double tb  = tm + fc * tbc;
+                const double tc  = tm - fb * tbc;
                 
                 ofs << std::setw(20) << std::setprecision(10) << k
                     << std::setw(20) << std::setprecision(10) << dc

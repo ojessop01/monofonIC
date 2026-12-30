@@ -25,8 +25,16 @@ The test suite consists of:
 | `test_2lpt_baryons_generic` | 2LPT | sc (32³) | Yes | No | Generic HDF5 |
 | `test_2lpt_baryons_vrel_gadget` | 2LPT | sc (32³) | Yes | Yes | Gadget HDF5 |
 | `test_2lpt_baryons_swift` | 2LPT | sc (32³) | Yes | No | SWIFT HDF5 |
+| `test_2lpt_baryons_finitetemp_swift` | 2LPT, finite-T | sc (32³) | Yes | Yes | SWIFT HDF5 |
+| `test_3lpt_baryons_finitetemp_swift` | 3LPT, finite-T | sc (32³) | Yes | Yes | SWIFT HDF5 |
 
-All tests use:
+The finite-temperature tests (`DoBaryonFiniteTemp = yes`, CLASS, 2 Mpc/h boxes at z = 99) are checked by
+`tests/scripts/test_finite_temp_baryon_lpt.py` (positive masses and energies, sound speed, bulk velocity, reference
+values) instead of a stored reference file. `test_3lpt_pressure_and_orders` runs
+`tests/scripts/test_3lpt_pressure_and_orders.py`: additivity of the separate LPT orders, scaling of the third-order
+terms and Kelvin cancellation with pressure.
+
+All tests except the finite-temperature ones use:
 - Grid resolution: 32³ (fast execution)
 - Box size: 100 Mpc/h
 - Starting redshift: z = 50
@@ -39,7 +47,7 @@ All tests use:
 | Test Name | Description |
 |-----------|-------------|
 | `test_mpi_consistency` | Runs the same 2LPT configuration with 1, 2, and 4 MPI tasks and verifies outputs are identical |
-| `test_mpi_consistency_panphasia` | The same for the white noise of PANPHASIA with an old descriptor (`Panph1`, `WhiteNoiseOnly = yes`, 36³) |
+| `test_mpi_consistency_panphasia` | The same for the white noise of PANPHASIA with an old descriptor (`Panph1`, `WhiteNoiseOnly = yes`, 36³; PANPHASIA builds only) |
 
 **Purpose**: Ensures that MPI parallelization is deterministic and doesn't introduce non-determinism or bugs. This test catches:
 - MPI-related race conditions

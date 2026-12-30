@@ -109,6 +109,12 @@ std::string generic_output_plugin::get_field_name( const cosmo_species &s, const
 			field_name += "dy"; break;
 		case fluid_component::dz:
 			field_name += "dz"; break;
+		case fluid_component::temperature:
+			field_name += "temperature"; break;
+		case fluid_component::internal_energy:
+			field_name += "internal_energy"; break;
+		case fluid_component::sound_speed:
+			field_name += "sound_speed"; break;
 		default: break;
 	}
 	return field_name;

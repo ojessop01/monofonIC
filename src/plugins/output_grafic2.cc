@@ -84,7 +84,7 @@ public:
             abort();
         }
 
-        bhavebaryons_ = cf_.get_value_safe<bool>("setup", "baryons", false);
+        bhavebaryons_ = cf_.get_value_safe<bool>("setup", "DoBaryons", cf_.get_value_safe<bool>("setup", "baryons", false));
 
         header_.n1 = ngrid;
         header_.n2 = ngrid;
@@ -182,6 +182,15 @@ std::string grafic2_output_plugin::get_file_name(const cosmo_species &s, const f
         break;
     case fluid_component::mass:
         file_name += "mass" + species_str;
+        break;
+    case fluid_component::temperature:
+        file_name += "temp" + species_str;
+        break;
+    case fluid_component::internal_energy:
+        file_name += "u" + species_str;
+        break;
+    case fluid_component::sound_speed:
+        file_name += "cs" + species_str;
         break;
     default:
         break;

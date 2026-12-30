@@ -30,15 +30,16 @@ namespace particle{
 class container
 {
 public:
-	std::vector<float > positions32_, velocities32_, mass32_;
-	std::vector<double> positions64_, velocities64_, mass64_;
+	std::vector<float > positions32_, velocities32_, mass32_, u32_, cs32_;
+	std::vector<double> positions64_, velocities64_, mass64_, u64_, cs64_;
 	
 	std::vector<uint32_t> ids32_;
 	std::vector<uint64_t> ids64_;
 	
 	bool bhas_individual_masses_;
+	bool bhas_individual_thermo_;
 
-	container() : bhas_individual_masses_(false) { }
+	container() : bhas_individual_masses_(false), bhas_individual_thermo_(false) { }
 
 	container(const container &) = delete;
 
@@ -138,6 +139,27 @@ public:
 	void set_mass64(size_t ipart, double m){
 		mass64_[ipart] = m;
 	}
+
+	void allocate_thermo(size_t nump, bool b64reals)
+	{
+		bhas_individual_thermo_ = true;
+		if( b64reals ){
+			u64_.resize(nump);
+			cs64_.resize(nump);
+			u32_.clear();
+			cs32_.clear();
+		}else{
+			u32_.resize(nump);
+			cs32_.resize(nump);
+			u64_.clear();
+			cs64_.clear();
+		}
+	}
+
+	inline void set_u32(size_t ipart, float u){ u32_[ipart] = u; }
+	inline void set_u64(size_t ipart, double u){ u64_[ipart] = u; }
+	inline void set_cs32(size_t ipart, float cs){ cs32_[ipart] = cs; }
+	inline void set_cs64(size_t ipart, double cs){ cs64_[ipart] = cs; }
 
 	size_t get_local_num_particles(void) const
 	{

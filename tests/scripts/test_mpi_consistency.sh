@@ -57,7 +57,7 @@ for NTASKS in "${MPI_TASKS[@]}"; do
         "$MONOFONIC_EXE" "$CONFIG_FILE" > "${TEMP_DIR}/log_np${NTASKS}.txt" 2>&1
     else
         # Multiple tasks - use mpirun with --oversubscribe for CI environments with limited cores
-        mpirun --oversubscribe -np "$NTASKS" "$MONOFONIC_EXE" "$CONFIG_FILE" > "${TEMP_DIR}/log_np${NTASKS}.txt" 2>&1
+        HDF5_USE_FILE_LOCKING=FALSE "${MPIRUN:-mpirun}" --oversubscribe -np "$NTASKS" "$MONOFONIC_EXE" "$CONFIG_FILE" < /dev/null > "${TEMP_DIR}/log_np${NTASKS}.txt" 2>&1 || { cat "${TEMP_DIR}/log_np${NTASKS}.txt"; exit 1; }
     fi
 
     # Check that output was created (single file or multi-file format)
