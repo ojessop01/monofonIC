@@ -39,7 +39,7 @@ All tests use:
 | Test Name | Description |
 |-----------|-------------|
 | `test_mpi_consistency` | Runs the same 2LPT configuration with 1, 2, and 4 MPI tasks and verifies outputs are identical |
-| `test_mpi_consistency_panphasia` | The same for the white noise of PANPHASIA with an old descriptor (`Panph1`, `WhiteNoiseOnly = yes`, 36³) |
+| `test_mpi_consistency_panphasia` | The same for the white noise of PANPHASIA with an old descriptor (`Panph1`, `WhiteNoiseOnly = yes`, 36³; PANPHASIA builds only) |
 
 **Purpose**: Ensures that MPI parallelization is deterministic and doesn't introduce non-determinism or bugs. This test catches:
 - MPI-related race conditions
@@ -86,6 +86,12 @@ The symbolic derivations for the plane-wave solutions are preserved in the Mathe
 | `test_lpt_terms` | All 2LPT/3LPT potentials (`phi2`, `phi3a`, `phi3b`, `A3x/y/z`) and their densities at 32³. It runs the testing mode `[testing] test = potentials_and_densities`, which writes these fields to `[output] fname_hdf5` and stops before particle output. |
 
 Convention: the convolutions drop the Nyquist modes of the input fields and set the Nyquist modes of the result to zero. Products of three fields (`convolve3`, used for the determinant term of `phi3a`) are the truncated product of all three fields, evaluated on a grid with 2N points per dimension. They are not two successive 3/2-rule products, and they do not depend on the order of the fields. The reference in `test_convolver.cc` is the full double sum over wave numbers.
+
+### White Noise File Test
+
+| Test Name | Description |
+|-----------|-------------|
+| `test_white_noise_file` | Writes the white noise of `test_1lpt_sc_generic.conf` with `[setup] WhiteNoiseOnly = yes`, reads it back with `[random] generator = FILE` and compares the ICs to generating the noise directly, both with `DoFixing` and `DoInversion`. With MPI the file is read on 2 tasks (slab-wise reading). Script: `tests/scripts/test_white_noise_file.sh`. |
 
 ## Running Tests
 
